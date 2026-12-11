@@ -17,6 +17,13 @@ create table if not exists notes (
   media_kind  text,                  -- 'image' | 'video'
   created_at  timestamptz not null default now()
 );
+alter table notes add column if not exists parent_id text;
+alter table notes add column if not exists etch_status text not null default 'pending';
+alter table notes add column if not exists etch_tx text;
+create table if not exists settings (
+  k text primary key,
+  v text not null
+);
 create index if not exists notes_x_idx on notes (x);
 create index if not exists notes_y_idx on notes (y);
 create index if not exists notes_created_idx on notes (created_at desc);

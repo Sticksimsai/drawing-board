@@ -73,6 +73,15 @@ body{background:var(--paper);color:var(--ink);font-family:var(--font-hand)}
   border-bottom:1.5px dashed rgba(0,0,0,.22);padding-bottom:4px;margin-bottom:7px}
 .note .meta b{font-family:var(--font-display);font-size:16px;color:var(--note-head,#6b5d00)}
 .note .meta time{font-family:var(--font-mono);font-size:9px;color:var(--note-sub,#8a7a1e);white-space:nowrap}
+.note .meta .rbtn{flex:none;width:21px;height:21px;border-radius:50%;border:1.5px solid var(--note-sub,#8a7a1e);
+  background:rgba(255,255,255,.55);color:var(--note-head,#6b5d00);font-size:11px;line-height:1;cursor:pointer;padding:0;
+  opacity:.55;transition:opacity .15s,transform .15s}
+.note:hover .meta .rbtn{opacity:1}
+.note .meta .rbtn:hover{transform:rotate(-12deg) scale(1.15);opacity:1;background:#fff}
+.note .etch{position:absolute;left:7px;bottom:3px;font-size:11px;line-height:1}
+.note .etch.wait{opacity:.3}
+.note .etch a{text-decoration:none;filter:drop-shadow(0 1px 0 rgba(58,63,69,.3))}
+.note .etch a:hover{filter:drop-shadow(0 1px 2px rgba(214,69,61,.6))}
 .note p{margin:0 0 6px;font-family:var(--font-display);font-size:17px;line-height:1.12;color:var(--note-fg,var(--note-ink));
   white-space:pre-wrap;word-break:break-word}
 .note p a.tick{color:var(--pen-c);font-weight:700;text-decoration:underline wavy rgba(26,47,174,.45) 1.5px;

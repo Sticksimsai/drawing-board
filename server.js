@@ -11,8 +11,11 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const { Pool } = require('pg');
+const { Connection, Keypair, PublicKey, Transaction, TransactionInstruction, sendAndConfirmTransaction, LAMPORTS_PER_SOL } = require('@solana/web3.js');
 
 const PORT = process.env.PORT || 3000;
+const SOLANA_RPC_URL = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
+const MEMO_PROGRAM = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
 const DATABASE_URL = process.env.DATABASE_URL;
 const OWNER_SECRET = process.env.OWNER_SECRET || '';
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
@@ -82,9 +85,27 @@ function noteRow(r) {
   return {
     id: r.id, name: r.name, text: r.text_body, strokes: r.strokes, cw: r.cw, ch: r.ch,
     color: r.color, x: r.x, y: r.y, w: r.w, h: r.h, pinned: r.pinned,
+    parent: r.parent_id || null, etch: r.etch_tx || null,
     media: r.media_id ? { id: r.media_id, kind: r.media_kind } : null,
     ts: new Date(r.created_at).getTime(),
   };
+}
+
+/* find a clear spot clustered around a parent note: spiral outward from its edges */
+async function clusterSpot(parent, w, h) {
+  const px = parent.x + parent.w / 2, py = parent.y + parent.h / 2;
+  const base = Math.max(parent.w, parent.h) / 2 + Math.max(w, h) / 2;
+  for (let ring = 0; ring < 7; ring++) {
+    const dist = base + 26 + ring * 95;
+    const n = 8 + ring * 3, a0 = Math.random() * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i / n) * Math.PI * 2;
+      const x = Math.round(px + Math.cos(a) * dist - w / 2);
+      const y = Math.round(py + Math.sin(a) * dist * 0.8 - h / 2);
+      if (!(await overlapViolation({ x, y, w, h }, null))) return { x, y };
+    }
+  }
+  return { x: Math.round(px - w / 2), y: Math.round(parent.y + parent.h + 700) };
 }
 
 app.get('/api/notes', async (req, res) => {
@@ -169,22 +190,31 @@ app.post('/api/notes', async (req, res) => {
     }
     if (!text.trim() && !strokes.length && !media) return res.status(400).json({ error: 'empty note' });
 
-    const x = clamp(b.x, -1e6, 1e6), y = clamp(b.y, -1e6, 1e6);
     let w = clamp(b.w, MIN_W, MAX_W), h = clamp(b.h, MIN_H, MAX_H);
     const color = b.color && /^#[0-9a-f]{6}$/i.test(b.color) ? String(b.color).toLowerCase() : null;
 
-    const viol = await overlapViolation({ x, y, w, h }, null);
-    if (viol && !owner) return res.status(409).json({ error: viol });
+    /* replies cluster around their parent: the server picks the spot */
+    let x, y, parentId = null;
+    if (b.parentId) {
+      const p = (await pool.query(`select x, y, w, h from notes where id = $1`, [String(b.parentId)])).rows[0];
+      if (!p) return res.status(400).json({ error: 'that note is gone' });
+      parentId = String(b.parentId);
+      ({ x, y } = await clusterSpot(p, w, h));
+    } else {
+      x = clamp(b.x, -1e6, 1e6); y = clamp(b.y, -1e6, 1e6);
+      const viol = await overlapViolation({ x, y, w, h }, null);
+      if (viol && !owner) return res.status(409).json({ error: viol });
+    }
 
     const name = owner ? 'Whiteboard' : String(b.name || 'anon').slice(0, 15);
     const id = uid('n');
     const pinned = owner && !!b.pinned;
 
     await pool.query(
-      `insert into notes (id, name, device, text_body, strokes, cw, ch, color, x, y, w, h, pinned, media_id, media_kind)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+      `insert into notes (id, name, device, text_body, strokes, cw, ch, color, x, y, w, h, pinned, media_id, media_kind, parent_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
       [id, name, dev, text, JSON.stringify(strokes), clamp(b.cw, 100, 1200) || null, clamp(b.ch, 60, 900) || null,
-       color, x, y, w, h, pinned, media ? media.id : null, media ? media.kind : null]);
+       color, x, y, w, h, pinned, media ? media.id : null, media ? media.kind : null, parentId]);
     if (media) await pool.query(`update media set used = true where id = $1`, [media.id]);
 
     const row = (await pool.query(`select * from notes where id = $1`, [id])).rows[0];
@@ -322,10 +352,69 @@ app.post('/api/name/suggest', async (req, res) => {
   res.json({ ok: true, name: 'anon' + Date.now().toString(36).slice(-5) });
 });
 
+/* ---------------- etching: every note's fingerprint onto Solana ---------------- */
+let etchWallet = null, etchBalance = -1, etchConn = null;
+async function etchInit() {
+  try {
+    const row = (await pool.query(`select v from settings where k = 'etch_wallet'`)).rows[0];
+    if (row) etchWallet = Keypair.fromSecretKey(new Uint8Array(JSON.parse(row.v)));
+    else {
+      etchWallet = Keypair.generate();
+      await pool.query(`insert into settings (k, v) values ('etch_wallet', $1) on conflict (k) do nothing`,
+        [JSON.stringify(Array.from(etchWallet.secretKey))]);
+      const again = (await pool.query(`select v from settings where k = 'etch_wallet'`)).rows[0];
+      etchWallet = Keypair.fromSecretKey(new Uint8Array(JSON.parse(again.v)));
+    }
+    etchConn = new Connection(SOLANA_RPC_URL, 'confirmed');
+    console.log('etch wallet:', etchWallet.publicKey.toBase58(), '(fund it with a little SOL to activate etching)');
+  } catch (e) { console.error('etch init failed:', e.message); }
+}
+function noteFingerprint(r) {
+  const canon = [r.id, r.name, r.text_body || '', JSON.stringify(r.strokes || []), r.media_id || '', new Date(r.created_at).toISOString()].join('|');
+  return crypto.createHash('sha256').update(canon).digest('hex');
+}
+async function etchLoop() {
+  if (!etchWallet || !etchConn) return;
+  try {
+    const { rows } = await pool.query(
+      `select id, name, text_body, strokes, media_id, created_at from notes
+       where etch_status = 'pending' order by created_at asc limit 5`);
+    if (!rows.length) return;
+    etchBalance = await etchConn.getBalance(etchWallet.publicKey, 'confirmed');
+    if (etchBalance < 60000) return;      // not funded yet (or running dry) — notes stay pending
+    for (const r of rows) {
+      try {
+        const memo = 'drawingboard:v1:' + r.id + ':' + noteFingerprint(r);
+        const tx = new Transaction().add(new TransactionInstruction({ keys: [], programId: MEMO_PROGRAM, data: Buffer.from(memo, 'utf8') }));
+        const sig = await sendAndConfirmTransaction(etchConn, tx, [etchWallet], { commitment: 'confirmed' });
+        await pool.query(`update notes set etch_status = 'done', etch_tx = $2 where id = $1`, [r.id, sig]);
+        broadcast('note-etched', { id: r.id, tx: sig });
+        console.log('etched', r.id, sig);
+      } catch (e) { console.error('etch of', r.id, 'failed:', e.message); break; }
+    }
+  } catch (e) { console.error('etch loop failed:', e.message); }
+}
+app.get('/api/etch', async (req, res) => {
+  const out = { enabled: !!etchWallet };
+  try {
+    const c = (await pool.query(`select count(*)::int as n from notes where etch_status = 'done'`)).rows[0];
+    out.etched = c.n;
+  } catch { out.etched = 0; }
+  if (isOwner(req) && etchWallet) {
+    out.address = etchWallet.publicKey.toBase58();
+    try { etchBalance = await etchConn.getBalance(etchWallet.publicKey, 'confirmed'); } catch {}
+    out.balanceSol = etchBalance >= 0 ? etchBalance / LAMPORTS_PER_SOL : null;
+  }
+  res.json(out);
+});
+
 /* ---------------- boot ---------------- */
 async function main() {
   const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   await pool.query(schema);
+  await etchInit();
+  setInterval(etchLoop, 20000).unref();
+  setTimeout(etchLoop, 8000).unref();
   app.listen(PORT, () => console.log('The Drawing Board on :' + PORT,
     '| moderation:', moderationEnabled ? 'on' : 'off (uploads disabled)'));
 }

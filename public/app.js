@@ -58,18 +58,22 @@ function apply() {
 function drawBg(tx, ty) {
   const z = cam.z;
   bgx.clearRect(0, 0, vw, vh);
-  const sp = 40 * z;
-  if (sp > 6) {
-    bgx.strokeStyle = '#dfe6ef'; bgx.lineWidth = 1; bgx.beginPath();
-    let y = ty % sp; if (y < 0) y += sp;
-    for (; y < vh; y += sp) { bgx.moveTo(0, y); bgx.lineTo(vw, y); }
-    bgx.stroke();
+  /* red yarn between replies and their parents, conspiracy-board style */
+  bgx.lineWidth = Math.max(1, 1.6 * z);
+  bgx.strokeStyle = 'rgba(214,69,61,.5)';
+  bgx.fillStyle = 'rgba(214,69,61,.75)';
+  for (const n of noteData.values()) {
+    if (!n.parent) continue;
+    const p = noteData.get(n.parent);
+    if (!p) continue;
+    const x1 = (p.x + p.w / 2) * z + tx, y1 = (p.y + p.h / 2) * z + ty;
+    const x2 = (n.x + n.w / 2) * z + tx, y2 = (n.y + n.h / 2) * z + ty;
+    if (Math.max(x1, x2) < -60 || Math.min(x1, x2) > vw + 60 || Math.max(y1, y2) < -60 || Math.min(y1, y2) > vh + 60) continue;
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + 20 * z;   // a little sag, like real thread
+    bgx.beginPath(); bgx.moveTo(x1, y1); bgx.quadraticCurveTo(mx, my, x2, y2); bgx.stroke();
+    bgx.beginPath(); bgx.arc(x1, y1, 2.6 * z, 0, 7); bgx.fill();
+    bgx.beginPath(); bgx.arc(x2, y2, 2.6 * z, 0, 7); bgx.fill();
   }
-  const seg = 1600 * z;
-  bgx.strokeStyle = '#e8b4b0'; bgx.lineWidth = 1.5; bgx.beginPath();
-  let mx = ((tx + 90 * z) % seg); if (mx < 0) mx += seg;
-  for (; mx < vw; mx += seg) { bgx.moveTo(mx, 0); bgx.lineTo(mx, vh); }
-  bgx.stroke();
 }
 function resize() {
   vw = innerWidth; vh = innerHeight;
@@ -99,7 +103,7 @@ const pointers = new Map();
 let panning = false, pinchBase = null;
 vp.addEventListener('pointerdown', e => {
   if (ghostEl && e.target === ghostEl || (ghostEl && ghostEl.contains(e.target))) return;
-  if (e.target.closest && e.target.closest('.note a, .note .del, video')) return;
+  if (e.target.closest && e.target.closest('.note a, .note .del, .note .rbtn, .note .etch, video')) return;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   vp.setPointerCapture(e.pointerId);
   if (pointers.size === 1) { panning = true; vp.classList.add('panning'); }
@@ -231,11 +235,18 @@ function buildNote(n) {
     if (dark) { el.style.setProperty('--note-fg', dark.fg); el.style.setProperty('--note-head', dark.head); el.style.setProperty('--note-sub', dark.sub); }
   }
   const meta = document.createElement('div'); meta.className = 'meta';
-  const b = document.createElement('b'); b.textContent = n.name || 'anon';
+  const b = document.createElement('b'); b.textContent = (n.parent ? '↳ ' : '') + (n.name || 'anon');
   const t = document.createElement('time');
   const d = new Date(n.ts);
   t.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · ' + d.toLocaleDateString([], { day: 'numeric', month: 'short' });
-  meta.append(b, t); el.append(meta);
+  meta.append(b, t);
+  if (n.id !== 'ghost') {
+    const rb = document.createElement('button'); rb.className = 'rbtn'; rb.textContent = '↩';
+    rb.title = 'reply — your note sticks next to this one';
+    rb.addEventListener('click', ev => { ev.stopPropagation(); openReply(n); });
+    meta.append(rb);
+  }
+  el.append(meta);
   if (n.text) { const p = document.createElement('p'); p.append(linkify(n.text)); el.append(p); }
   if (Array.isArray(n.strokes) && n.strokes.length) {
     const c = document.createElement('canvas'); el.append(c);
@@ -254,6 +265,7 @@ function buildNote(n) {
     }
   }
   if ((n.text || '').trim().toLowerCase() === 'gm') { const s = document.createElement('span'); s.className = 'sun'; s.textContent = '🌞'; el.append(s); }
+  if (n.id !== 'ghost') { el.append(etchStamp(n.etch)); }
   const del = document.createElement('button'); del.className = 'del'; del.textContent = '✗'; del.title = 'remove (owner)';
   del.addEventListener('click', async () => { try { await api('/api/notes/' + n.id, { method: 'DELETE' }); } catch (e) { toast(e.message); } });
   el.append(del);
@@ -267,6 +279,7 @@ function addNote(n, anim) {
   if (anim) { el.classList.add(anim); el.addEventListener('animationend', () => el.classList.remove(anim), { once: true }); }
   noteEls.set(n.id, el);
   world.append(el);
+  if (n.parent) dirtyBg();
 }
 function noteVisible(n) {
   const tl = toWorld(0, 0), br = toWorld(vw, vh);
@@ -288,7 +301,25 @@ function announce(n) {
   };
   clearTimeout(chipTO); chipTO = setTimeout(() => { chip.hidden = true; }, 6000);
 }
-function removeNote(id) { const el = noteEls.get(id); if (el) el.remove(); noteEls.delete(id); noteData.delete(id); }
+function removeNote(id) { const el = noteEls.get(id); if (el) el.remove(); noteEls.delete(id); noteData.delete(id); dirtyBg(); }
+function dirtyBg() { const tx = vw / 2 - cam.x * cam.z, ty = vh / 2 - cam.y * cam.z; drawBg(tx, ty); }
+function etchStamp(tx) {
+  const s = document.createElement('span'); s.className = 'etch';
+  if (tx) {
+    const a = document.createElement('a');
+    a.href = 'https://solscan.io/tx/' + encodeURIComponent(tx);
+    a.target = '_blank'; a.rel = 'noopener'; a.textContent = '⛓';
+    a.title = 'etched on Solana — view the transaction';
+    s.append(a);
+  } else { s.classList.add('wait'); s.textContent = '⛓'; s.title = 'etching to Solana…'; }
+  return s;
+}
+function setEtched(id, tx) {
+  const n = noteData.get(id); if (n) n.etch = tx;
+  const el = noteEls.get(id); if (!el) return;
+  const old = el.querySelector('.etch'); if (old) old.remove();
+  el.append(etchStamp(tx));
+}
 function pulse(id) { const el = noteEls.get(id); if (el) { el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); } }
 
 /* viewport fetch */
@@ -320,6 +351,7 @@ function startStream() {
       } catch {}
     });
     es.addEventListener('note-deleted', e => { try { removeNote(JSON.parse(e.data).id); } catch {} });
+    es.addEventListener('note-etched', e => { try { const d = JSON.parse(e.data); setEtched(d.id, d.tx); } catch {} });
     es.addEventListener('board-cleared', () => { for (const id of [...noteEls.keys()]) removeNote(id); });
     es.onerror = () => { es.close(); setTimeout(startStream, 5000); };
   } catch {}
@@ -547,23 +579,29 @@ fileIn.addEventListener('change', async () => {
 function updatePost() { cPost.disabled = !(cText.value.trim() || cStrokes.length || mediaToken); }
 cText.addEventListener('input', updatePost);
 
-$('add').onclick = () => {
+let replyTo = null;
+function openComposer() {
   overlay.hidden = false; cpick.hidden = true;
   cText.value = ''; cStrokes = []; cur = null;
   mediaToken = null; mediaKind = null;
   if (mediaUrl) { URL.revokeObjectURL(mediaUrl); mediaUrl = null; }
   cImg.style.display = 'none'; cVid.style.display = 'none'; cImg.removeAttribute('src'); cVid.removeAttribute('src');
   paperColor = DEFAULT_PAPER; composer.style.setProperty('--c-bg', DEFAULT_PAPER);
-  noteW = 280; composer.style.width = noteW + 'px';
+  noteW = replyTo ? 250 : 280; composer.style.width = noteW + 'px';
+  composer.querySelector('.meta small').textContent = replyTo
+    ? ('↳ replying to ' + replyTo.name) : 'new note · drag ↘ to resize';
+  cText.placeholder = replyTo ? ('say something to ' + replyTo.name + '…') : 'write something…';
   showName();
   requestAnimationFrame(setupCCanvas);
-};
+}
+function openReply(n) { replyTo = { id: n.id, name: n.name || 'anon' }; openComposer(); }
+$('add').onclick = () => { replyTo = null; openComposer(); };
 $('cCancel').onclick = () => { overlay.hidden = true; };
 addEventListener('resize', () => { if (!overlay.hidden) setupCCanvas(); });
 
 /* ---------- ghost placement ---------- */
 let ghostEl = null, ghostPos = null, draft = null;
-cPost.onclick = () => {
+cPost.onclick = async () => {
   draft = {
     text: cText.value.trim().slice(0, 400),
     strokes: cStrokes.slice(0, 80),
@@ -572,6 +610,29 @@ cPost.onclick = () => {
     mediaToken, mediaKind,
     w: noteW,
   };
+  if (replyTo) {                /* replies skip placement — they cluster around the parent */
+    cPost.disabled = true;
+    /* measure the real rendered height with an invisible probe note */
+    const probe = buildNote({ id: 'ghost', name: myName, text: draft.text, strokes: draft.strokes,
+      cw: draft.cw, ch: draft.ch, color: draft.color, x: 0, y: 0, w: draft.w, h: 10, media: null, ts: Date.now() });
+    probe.style.visibility = 'hidden'; world.append(probe);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    let h = Math.max(120, Math.round(probe.offsetHeight));
+    if (draft.mediaToken) h += 160;
+    probe.remove();
+    try {
+      const { note } = await api('/api/notes', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: myName, text: draft.text, strokes: draft.strokes, cw: draft.cw, ch: draft.ch,
+          color: draft.color, w: draft.w, h, parentId: replyTo.id }) });
+      overlay.hidden = true; replyTo = null;
+      addNote(note, 'land');
+      flyTo(note.x + note.w / 2, note.y + note.h / 2, Math.max(cam.z, 0.9), note.ts);
+      setTimeout(() => pulse(note.id), 680);
+      toast('stuck next to the thread ✓');
+    } catch (e) { toast(e.message); }
+    finally { cPost.disabled = false; updatePost(); }
+    return;
+  }
   overlay.hidden = true;
   startGhost();
 };
@@ -681,7 +742,19 @@ searchIn.addEventListener('keydown', e => {
 document.addEventListener('click', e => { if (!e.target.closest('#searchWrap')) searchDrop.classList.remove('on'); });
 
 /* ---------- help ---------- */
-$('helpBtn').onclick = () => { $('helpOv').hidden = false; };
+$('helpBtn').onclick = async () => {
+  $('helpOv').hidden = false;
+  if (CFG.owner) {
+    try {
+      const et = await api('/api/etch');
+      const el = $('ownerEtch');
+      el.style.cssText = 'margin-top:10px;font-family:var(--font-mono);font-size:10px;color:#6b5d00;word-break:break-all;border-top:1.5px dashed rgba(90,77,0,.35);padding-top:8px';
+      el.textContent = 'owner · etch wallet: ' + (et.address || 'n/a') +
+        ' · balance: ' + (et.balanceSol == null ? '?' : et.balanceSol.toFixed(4)) + ' SOL · etched: ' + et.etched +
+        ' — send a little SOL to that address to power etching (~0.000005 per note)';
+    } catch {}
+  }
+};
 $('helpClose').onclick = () => { $('helpOv').hidden = true; };
 $('helpOv').addEventListener('click', e => { if (e.target === $('helpOv')) $('helpOv').hidden = true; });
 addEventListener('keydown', e => {
