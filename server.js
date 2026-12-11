@@ -404,6 +404,21 @@ function noteFingerprint(r) {
   const canon = [r.id, r.name, r.text_body || '', JSON.stringify(r.strokes || []), r.media_id || '', new Date(r.created_at).toISOString()].join('|');
   return crypto.createHash('sha256').update(canon).digest('hex');
 }
+/* The memo carries the fingerprint and, for notes with text, the text itself, so it can be read on-chain.
+ * Memos must be valid UTF-8 and fit in one transaction, so the whole memo is capped at 560 bytes. */
+function etchMemo(r) {
+  const head = 'whiteboard:v2:' + r.id + ':' + noteFingerprint(r);
+  const text = (r.text_body || '').trim();
+  if (!text) return head;
+  let body = Buffer.from('\n' + (r.name || 'Anonymous') + ': ' + text, 'utf8');
+  const room = 560 - Buffer.byteLength(head);
+  if (body.length > room) {
+    let cut = room - 3;
+    while (cut > 0 && (body[cut] & 0xc0) === 0x80) cut--;      // never split a multi-byte character
+    body = Buffer.concat([body.subarray(0, cut), Buffer.from('…', 'utf8')]);
+  }
+  return head + body.toString('utf8');
+}
 let lastEtchStatusLog = 0;
 async function etchLoop() {
   if (!etchWallet || !etchConn) return;
@@ -423,10 +438,10 @@ async function etchLoop() {
     }
     for (const r of rows) {
       try {
-        const memo = 'whiteboard:v1:' + r.id + ':' + noteFingerprint(r);
+        const memo = etchMemo(r);
         const tx = new Transaction().add(new TransactionInstruction({ keys: [], programId: MEMO_PROGRAM, data: Buffer.from(memo, 'utf8') }));
         const sig = await sendAndConfirmTransaction(etchConn, tx, [etchWallet], { commitment: 'confirmed' });
-        await pool.query(`update notes set etch_status = 'done', etch_tx = $2 where id = $1`, [r.id, sig]);
+        await pool.query(`update notes set etch_status = 'done', etch_tx = $2, etch_memo = $3 where id = $1`, [r.id, sig, memo]);
         broadcast('note-etched', { id: r.id, tx: sig });
         console.log('etched', r.id, sig);
       } catch (e) { console.error('etch of', r.id, 'failed:', e.message); break; }
@@ -435,11 +450,13 @@ async function etchLoop() {
 }
 app.get('/api/notes/:id/etch', async (req, res) => {
   const { rows } = await pool.query(
-    `select id, name, text_body, strokes, media_id, created_at, etch_status, etch_tx from notes where id = $1`, [req.params.id]);
+    `select id, name, text_body, strokes, media_id, created_at, etch_status, etch_tx, etch_memo from notes where id = $1`, [req.params.id]);
   const r = rows[0];
   if (!r) return res.status(404).json({ error: 'note not found' });
   const fingerprint = noteFingerprint(r);
-  res.json({ id: r.id, fingerprint, memo: 'whiteboard:v1:' + r.id + ':' + fingerprint, status: r.etch_status, tx: r.etch_tx || null });
+  /* notes etched before text was included carry the older fingerprint-only memo */
+  const memo = r.etch_memo || (r.etch_status === 'done' ? 'whiteboard:v1:' + r.id + ':' + fingerprint : etchMemo(r));
+  res.json({ id: r.id, fingerprint, memo, status: r.etch_status, tx: r.etch_tx || null });
 });
 app.get('/api/etch', async (req, res) => {
   const out = { enabled: !!etchWallet };

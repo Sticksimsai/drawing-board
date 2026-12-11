@@ -106,6 +106,7 @@
       <input id="cpLight" type="range" min="6" max="94" value="50" aria-label="Lightness">
       <div id="cpRow"><span id="cpPrev"></span><code id="cpHex">#6b6f76</code><button id="cpDone">Done</button></div>
     </div>
+    <p id="cNotice">Your text is written to Solana and stays public permanently.</p>
     <div id="cActs">
       <button id="cCancel">Cancel</button>
       <button id="cPost" disabled>Place on board</button>
@@ -123,7 +124,7 @@
 <div id="helpOv" hidden>
   <div id="helpCard" class="modal" role="dialog" aria-label="How it works">
     <div class="mhead"><h2>How Whiteboard works</h2><button class="mx" id="helpClose" aria-label="Close">×</button></div>
-    <p class="lede">An infinite shared board. Anyone can post a note anywhere, and every note is etched onto Solana so it can be proven to have existed.</p>
+    <p class="lede">An infinite shared board. Anyone can post a note anywhere, and every note is etched onto Solana, where its text can be read forever.</p>
 
     <div id="howAnim" aria-hidden="true">
       <div class="a-board">
@@ -134,7 +135,7 @@
         </div>
         <div class="a-side">
           <div class="a-hash"><span class="a-lbl">SHA-256 fingerprint</span><code id="aHash">&nbsp;</code></div>
-          <div class="a-memo" id="aMemo"><span class="a-lbl">Memo</span><code>whiteboard:v1:n4f2a…:<span id="aMemoHash">········</span></code></div>
+          <div class="a-memo" id="aMemo"><span class="a-lbl">Memo</span><code>whiteboard:v2:n4f2a…:<span id="aMemoHash">········</span><br>you: gm. first note on the board</code></div>
         </div>
       </div>
       <div class="a-chain"><span class="a-lbl">Solana</span>
@@ -144,12 +145,12 @@
     <div class="steps">
       <div class="step" data-step="1"><span class="num">1</span><b>You post a note</b><span>Text, a drawing or an image. Everyone sees it straight away.</span></div>
       <div class="step" data-step="2"><span class="num">2</span><b>It gets a fingerprint</b><span>The note is hashed with SHA-256. Change one letter and the fingerprint changes.</span></div>
-      <div class="step" data-step="3"><span class="num">3</span><b>The fingerprint is etched</b><span>It is written to Solana in a memo transaction. The badge turns green.</span></div>
+      <div class="step" data-step="3"><span class="num">3</span><b>It is etched</b><span>The fingerprint and the note's text are written to Solana in a memo. The badge turns green.</span></div>
     </div>
 
     <div class="memo">
       <span class="lbl">What goes on-chain</span>
-      <code>whiteboard:v1:&lt;note id&gt;:&lt;sha-256 fingerprint&gt;</code>
+      <code>whiteboard:v2:&lt;note id&gt;:&lt;sha-256 fingerprint&gt;<br>&lt;name&gt;: &lt;the text of the note&gt;</code>
     </div>
     <div class="stats"><div><b id="statEtched">0</b><span>notes etched</span></div><div><b>~20s</b><span>from post to etch</span></div><div><b>Free</b><span>the board pays the fee</span></div></div>
 
@@ -168,6 +169,7 @@
       <li>No explicit, gory or hateful images. Press the flag on a post to report it; reported posts are removed.</li>
       <li>Drag an image or GIF onto the board, or paste one, to start a post with it.</li>
       <li>You can't place a note where it would cover someone else's.</li>
+      <li><b>Text you post is public on Solana permanently.</b> Removing a note takes it off the board, not off the chain. Drawings and images are etched as a fingerprint only.</li>
     </ul>
     <div id="ownerEtch"></div>
     <button id="helpGo">Start posting</button>

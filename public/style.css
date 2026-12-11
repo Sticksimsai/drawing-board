@@ -361,3 +361,9 @@ body.flipped #vp,body.flipped #bg{transform:rotate(180deg)}
 .note .meta .rbtn.flag:hover{opacity:1}
 .note .meta .rbtn.flag:disabled{opacity:.25;cursor:default}
 @media (hover:none){.note .meta .rbtn.flag{opacity:.45}}
+
+/* ============ on-chain text ============ */
+.erow code{white-space:pre-wrap}
+#cNotice{margin:14px 0 0;font-size:12px;line-height:1.4;color:var(--ink-2)}
+#composer.dark #cNotice{color:#b4b4bb}
+#cNotice + #cActs{margin-top:10px}
