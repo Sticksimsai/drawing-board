@@ -23,14 +23,14 @@ const MODERATION_MODEL = process.env.MODERATION_MODEL || 'claude-haiku-4-5';
 const X_URL = process.env.X_URL || 'https://x.com/SolWhiteBoard';
 
 const MAX_W = 560, MAX_H = 680;     // note size cap (free for everyone)
-const MIN_W = 180, MIN_H = 120;
+const MIN_W = 180, MIN_H = 70;
 
 const moderationEnabled = !!ANTHROPIC_API_KEY;
 
 if (!DATABASE_URL) { console.error('DATABASE_URL is required'); process.exit(1); }
 const pool = new Pool({ connectionString: DATABASE_URL, ssl: DATABASE_URL.includes('render.com') ? { rejectUnauthorized: false } : undefined, max: 8 });
 
-const RESERVED = new Set(['whiteboard','drawingboard','drawboard','admin','mod','team','official','janitor','thejanitor']);
+const RESERVED = new Set(['anonymous','anon','whiteboard','drawingboard','drawboard','admin','mod','team','official','janitor','thejanitor']);
 const NAME_RX = /^[a-z0-9_]{3,15}$/i;
 
 /* ---------------- helpers ---------------- */
@@ -85,6 +85,7 @@ function noteRow(r) {
   return {
     id: r.id, name: r.name, text: r.text_body, strokes: r.strokes, cw: r.cw, ch: r.ch,
     color: r.color, x: r.x, y: r.y, w: r.w, h: r.h, pinned: r.pinned,
+    no: r.no != null ? Number(r.no) : null, parentNo: r.parent_no != null ? Number(r.parent_no) : null,
     parent: r.parent_id || null, etch: r.etch_tx || null, npc: !!r.npc,
     media: r.media_id ? { id: r.media_id, kind: r.media_kind } : (r.media_url ? { url: r.media_url, kind: 'gif' } : null),
     ts: new Date(r.created_at).getTime(),
@@ -194,11 +195,11 @@ app.post('/api/notes', async (req, res) => {
     const color = b.color && /^#[0-9a-f]{6}$/i.test(b.color) ? String(b.color).toLowerCase() : null;
 
     /* replies cluster around their parent: the server picks the spot */
-    let x, y, parentId = null;
+    let x, y, parentId = null, parentNo = null;
     if (b.parentId) {
-      const p = (await pool.query(`select x, y, w, h from notes where id = $1`, [String(b.parentId)])).rows[0];
+      const p = (await pool.query(`select x, y, w, h, no from notes where id = $1`, [String(b.parentId)])).rows[0];
       if (!p) return res.status(400).json({ error: 'that note is gone' });
-      parentId = String(b.parentId);
+      parentId = String(b.parentId); parentNo = p.no;
       ({ x, y } = await clusterSpot(p, w, h));
     } else {
       x = clamp(b.x, -1e6, 1e6); y = clamp(b.y, -1e6, 1e6);
@@ -206,15 +207,16 @@ app.post('/api/notes', async (req, res) => {
       if (viol && !owner) return res.status(409).json({ error: viol });
     }
 
-    const name = owner ? 'Whiteboard' : String(b.name || 'anon').slice(0, 15);
+    let name = owner ? 'Whiteboard' : String(b.name || '').slice(0, 15);
+    if (!owner && (!name || /^anon\d+$/i.test(name))) name = 'Anonymous';
     const id = uid('n');
     const pinned = owner && !!b.pinned;
 
     await pool.query(
-      `insert into notes (id, name, device, text_body, strokes, cw, ch, color, x, y, w, h, pinned, media_id, media_kind, parent_id)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      `insert into notes (id, name, device, text_body, strokes, cw, ch, color, x, y, w, h, pinned, media_id, media_kind, parent_id, parent_no)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
       [id, name, dev, text, JSON.stringify(strokes), clamp(b.cw, 100, 1200) || null, clamp(b.ch, 60, 900) || null,
-       color, x, y, w, h, pinned, media ? media.id : null, media ? media.kind : null, parentId]);
+       color, x, y, w, h, pinned, media ? media.id : null, media ? media.kind : null, parentId, parentNo]);
     if (media) await pool.query(`update media set used = true where id = $1`, [media.id]);
 
     const row = (await pool.query(`select * from notes where id = $1`, [id])).rows[0];
@@ -475,6 +477,10 @@ const NPC_LINES = [
   'that one sound effect lives in my head rent free',
   'this is fine. everything is fine. the room is only slightly on fire',
   'day one on the board. the lore starts here',
+  '>be me\n>open laptop to do one thing\n>end up here\n>no regrets',
+  '>mfw the note i wanted to post is already here',
+  '>tfw you find the perfect reaction image\n>the thread is already dead',
+  '>be board\n>infinite\n>people still post on top of each other',
 ];
 const NPC_REPLIES = [
   'real', 'this one gets it', 'hard agree', 'i feel personally called out', 'saving this',
@@ -486,7 +492,7 @@ const NPC_REPLIES = [
 ];
 const NPC_GIF_QUERIES = ['reaction', 'cat', 'dog', 'this is fine', 'mind blown', 'dancing', 'typing', 'facepalm', 'celebrate', 'confused', 'thumbs up', 'popcorn'];
 const NPC_GIF_CAPTIONS = ['me reading this board', 'live footage of me', 'mood', 'no notes', 'current status', 'that is all', 'posting and leaving', ''];
-const NPC_COLORS = [null, null, null, '#ffe98f', '#ffd0dc', '#cfe6ff', '#d3f5d0', '#e4d8ff'];
+const NPC_COLORS = [null, null, null, null, null, '#f0e0d6'];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
 /* tiny doodles as stroke data on a 300x180 canvas */
@@ -530,10 +536,10 @@ async function npcFreeSpot(w, h) {
 async function npcInsert(n) {
   const id = uid('n');
   await pool.query(
-    `insert into notes (id, name, device, text_body, strokes, cw, ch, color, x, y, w, h, parent_id, npc, media_url, etch_status)
-     values ($1,$2,'npc',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,true,$13,'skip')`,
+    `insert into notes (id, name, device, text_body, strokes, cw, ch, color, x, y, w, h, parent_id, npc, media_url, etch_status, parent_no)
+     values ($1,$2,'npc',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,true,$13,'skip',$14)`,
     [id, n.name, n.text || '', JSON.stringify(n.strokes || []), n.strokes ? 300 : null, n.strokes ? 180 : null,
-     n.color || null, n.x, n.y, n.w, n.h, n.parent || null, n.mediaUrl || null]);
+     n.color || null, n.x, n.y, n.w, n.h, n.parent || null, n.mediaUrl || null, n.parentNo || null]);
   const row = (await pool.query(`select * from notes where id = $1`, [id])).rows[0];
   broadcast('note', noteRow(row));
 }
@@ -541,14 +547,14 @@ async function npcTick() {
   try {
     const day = (await pool.query(`select count(*)::int as n from notes where npc and created_at > now() - interval '24 hours'`)).rows[0].n;
     if (day >= 200) return;
-    const name = pick(NPC_NAMES);
+    const name = 'Anonymous';
     const roll = Math.random();
     if (roll < 0.28) {                                  // reply to a recent NPC note
-      const targets = (await pool.query(`select id, x, y, w, h, name from notes where npc order by created_at desc limit 15`)).rows.filter(t => t.name !== name);
+      const targets = (await pool.query(`select id, x, y, w, h, no from notes where npc order by created_at desc limit 15`)).rows;
       if (targets.length) {
-        const t = pick(targets), w = 230, h = 120;
+        const t = pick(targets), w = 230, h = 90;
         const spot = await clusterSpot(t, w, h);
-        return await npcInsert({ name, text: pick(NPC_REPLIES), x: spot.x, y: spot.y, w, h, parent: t.id });
+        return await npcInsert({ name, text: pick(NPC_REPLIES), x: spot.x, y: spot.y, w, h, parent: t.id, parentNo: t.no });
       }
     }
     if (roll < 0.5) {                                   // GIF (needs GIPHY_API_KEY) or a doodle
@@ -558,14 +564,14 @@ async function npcTick() {
         const spot = await npcFreeSpot(w, h); if (!spot) return;
         return await npcInsert({ name, text: pick(NPC_GIF_CAPTIONS), x: spot.x, y: spot.y, w, h, mediaUrl: gif.url, color: pick(NPC_COLORS) });
       }
-      const w = 250, h = 230;
+      const w = 250, h = 190;
       const spot = await npcFreeSpot(w, h); if (!spot) return;
       return await npcInsert({ name, text: '', strokes: npcDoodle(), x: spot.x, y: spot.y, w, h, color: pick(NPC_COLORS) });
     }
     const used = new Set((await pool.query(`select text_body from notes where npc order by created_at desc limit 30`)).rows.map(r => r.text_body));
     const fresh = NPC_LINES.filter(l => !used.has(l));
     const text = pick(fresh.length ? fresh : NPC_LINES);
-    const w = 250 + Math.floor(Math.random() * 3) * 20, h = Math.max(120, 78 + Math.ceil(text.length / 30) * 21);
+    const w = 250 + Math.floor(Math.random() * 3) * 20, h = Math.max(90, 52 + text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 34)), 0) * 18);
     const spot = await npcFreeSpot(w, h); if (!spot) return;
     await npcInsert({ name, text, x: spot.x, y: spot.y, w, h, color: pick(NPC_COLORS) });
   } catch (e) { console.error('npc tick failed:', e.message); }
@@ -576,8 +582,6 @@ function npcSchedule(first) {
 }
 async function npcInit() {
   if (!NPC_ENABLED) return;
-  for (const n of NPC_NAMES)
-    await pool.query(`insert into usernames (key, display, device) values ($1,$2,'npc') on conflict (key) do nothing`, [n.toLowerCase(), n]);
   npcSchedule(true);
   console.log('npcs: on | gifs:', GIPHY_API_KEY ? 'on' : 'off (set GIPHY_API_KEY)');
 }

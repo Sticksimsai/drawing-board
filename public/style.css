@@ -77,35 +77,38 @@ button,input,textarea{font-family:inherit}
 #add:hover{background:#fff;transform:translateY(-1px)}
 #add:active{transform:translateY(0) scale(.98)}
 
-/* ============ notes ============ */
-.note{position:absolute;background:var(--note-bg,var(--card));color:var(--note-fg,var(--ink));
-  border-radius:14px;padding:13px 14px 12px;transform:rotate(var(--tilt,0deg));
-  box-shadow:0 1px 0 rgba(255,255,255,.5) inset, 0 10px 30px rgba(0,0,0,.45);
+/* ============ notes: 4chan-style posts ============ */
+.note{position:absolute;background:var(--note-bg,#d6daf0);color:var(--note-fg,#000);
+  border:1px solid rgba(0,0,0,.16);border-radius:3px;padding:6px 9px 8px;transform:rotate(var(--tilt,0deg));
+  box-shadow:0 8px 26px rgba(0,0,0,.5);font-family:arial,helvetica,sans-serif;font-size:13px;
   display:flex;flex-direction:column;transition:box-shadow .18s ease,translate .18s ease}
-.note:not(.ghost):hover{box-shadow:0 1px 0 rgba(255,255,255,.5) inset, 0 18px 44px rgba(0,0,0,.6);translate:0 -2px}
-.note .meta{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-.note .meta b{font-size:13px;font-weight:700;color:var(--note-head,var(--ink));letter-spacing:-.01em;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:3.5em}
-.note .meta time{font-family:var(--font-mono);font-size:10px;color:var(--note-sub,var(--ink-2));white-space:nowrap;
-  margin-left:auto;flex:0 100 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:right}
-.note .meta .rbtn{flex:none;width:24px;height:24px;border-radius:50%;border:1px solid rgba(0,0,0,.14);background:transparent;
-  color:var(--note-head,var(--ink));font-size:12px;line-height:1;cursor:pointer;padding:0;opacity:.55;transition:opacity .15s,background .15s}
-.note:hover .meta .rbtn{opacity:1}
-.note .meta .rbtn:hover{background:rgba(0,0,0,.08)}
-.note p{margin:0 0 8px;font-size:14px;line-height:1.45;font-weight:500;white-space:pre-wrap;word-break:break-word}
-.note p a.tick{color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:rgba(0,0,0,.3);
-  text-underline-offset:3px;cursor:pointer}
-.note p a.tick:hover{text-decoration-color:currentColor}
-.note canvas{display:block;width:100%;border-radius:9px;background:rgba(255,255,255,.6);margin-bottom:8px}
-.note img,.note video{display:block;width:100%;max-height:340px;object-fit:contain;border-radius:9px;background:rgba(0,0,0,.06);margin-bottom:8px}
+.note:not(.ghost):hover{box-shadow:0 14px 38px rgba(0,0,0,.65);translate:0 -2px}
+.note .meta{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px;row-gap:1px;margin-bottom:5px;line-height:1.35}
+.note .meta b{font-size:13px;font-weight:700;color:var(--note-head,#117743);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.note .meta time{font-size:12px;color:var(--note-fg,#000);white-space:nowrap}
+.note .meta .no{font-size:12px;color:var(--note-fg,#000);white-space:nowrap;cursor:pointer;text-decoration:none}
+.note .meta .no:hover{color:#d00}
+.note .meta .rbtn{border:none;background:none;padding:0;margin-left:auto;font-size:10px;line-height:1;cursor:pointer;
+  color:var(--note-sub,#34345c);opacity:.7}
+.note .meta .rbtn:hover{opacity:1;color:#d00}
+.note .fileline{font-size:12px;color:var(--note-fg,#000);margin-bottom:4px}
+.note p{margin:4px 0 8px;font-size:13px;line-height:1.38;white-space:pre-wrap;word-break:break-word}
+.note p .gt{color:#789922}
+.note p .ql{color:#d00;text-decoration:underline;cursor:pointer}
+.note p .ql:hover{color:#f00}
+.note p a.tick{color:#34345c;text-decoration:underline;cursor:pointer}
+.note p a.tick:hover{color:#d00}
+.note canvas{display:block;width:100%;border-radius:2px;background:rgba(255,255,255,.55);margin-bottom:8px}
+.note img,.note video{display:block;max-width:100%;max-height:340px;object-fit:contain;margin:0 0 8px;background:rgba(0,0,0,.06)}
 .note .sun{display:none}
-.note .etch{margin-top:auto;align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px 0 8px;
-  border-radius:999px;border:1px solid rgba(0,0,0,.12);background:rgba(255,255,255,.55);color:var(--ink);
-  font-size:11px;font-weight:600;cursor:pointer;font-family:var(--font)}
+.note .gifcredit{font-size:10px;color:var(--note-sub,#34345c);margin:-4px 0 6px}
+.note .etch{margin-top:auto;align-self:flex-start;display:inline-flex;align-items:center;gap:5px;height:19px;padding:0 7px;
+  border-radius:3px;border:1px solid rgba(0,0,0,.18);background:rgba(255,255,255,.5);color:var(--note-fg,#000);
+  font-size:11px;cursor:pointer;font-family:inherit}
 .note .etch i{width:6px;height:6px;border-radius:50%;background:#18b877;flex:none}
-.note .etch.wait{color:var(--ink-2)}
-.note .etch.wait i{background:#b9b8b2}
-.note .etch:hover{background:#fff;border-color:rgba(0,0,0,.25)}
+.note .etch.wait{opacity:.7}
+.note .etch.wait i{background:#9a9aa8}
+.note .etch:hover{background:#fff}
 .note.ghost .etch{visibility:hidden}
 .note .del{position:absolute;top:-9px;right:-9px;width:24px;height:24px;border-radius:50%;border:none;
   background:var(--danger);color:#fff;font-size:12px;line-height:1;cursor:pointer;display:none;box-shadow:0 4px 10px rgba(0,0,0,.4)}
@@ -295,11 +298,6 @@ body.flipped #vp,body.flipped #bg{transform:rotate(180deg)}
   .modal{padding:20px 18px 22px}
   .modal h2{font-size:22px}
 }
-
-/* ============ NPC tag, GIF credit ============ */
-.note .meta .npc{flex:none;font-size:9.5px;font-weight:700;letter-spacing:.04em;padding:1px 6px;border-radius:999px;
-  border:1px solid rgba(0,0,0,.22);color:var(--note-sub,var(--ink-2))}
-.note .gifcredit{font-family:var(--font-mono);font-size:9px;color:var(--note-sub,var(--ink-2));margin:-3px 0 6px}
 
 /* ============ how-it-works animation ============ */
 #howAnim{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:18px 18px 14px;margin-bottom:10px;overflow:hidden}

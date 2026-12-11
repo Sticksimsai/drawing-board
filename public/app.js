@@ -32,7 +32,7 @@ async function api(path, opts) {
 
 /* ---------- config ---------- */
 let CFG = { moderationEnabled: false, maxCap: { w: 560, h: 680 }, xUrl: 'https://x.com/SolWhiteBoard', owner: false };
-const DEFAULT_PAPER = '#f3f2ee';
+const DEFAULT_PAPER = '#d6daf0';
 
 /* ---------- toast & pill ---------- */
 let toastTO;
@@ -228,12 +228,18 @@ function contrastInk(hex) {
   const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
   return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? null : { fg: '#fdfbf4', head: '#fdfbf4', sub: 'rgba(253,251,244,.75)' };
 }
+const shownName = name => (!name || /^anon\d+$/i.test(name)) ? 'Anonymous' : name;
+function chanDate(ts) {
+  const d = new Date(ts), z = v => String(v).padStart(2, '0');
+  return z(d.getMonth() + 1) + '/' + z(d.getDate()) + '/' + String(d.getFullYear()).slice(2) +
+    '(' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ')' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
+}
 function buildNote(n) {
   const el = document.createElement('article');
   el.className = 'note';
   let h = 2166136261; for (let i = 0; i < n.id.length; i++) h = ((h ^ n.id.charCodeAt(i)) * 16777619) >>> 0;
   const r = m => { h = (h * 1103515245 + 12345) >>> 0; return h % m; };
-  el.style.setProperty('--tilt', ((r(5) - 2) * 0.7).toFixed(1) + 'deg');
+  el.style.setProperty('--tilt', ((r(5) - 2) * 0.4).toFixed(1) + 'deg');
   el.style.left = n.x + 'px'; el.style.top = n.y + 'px';
   el.style.width = n.w + 'px'; el.style.minHeight = n.h + 'px';
   if (n.color) {
@@ -241,31 +247,53 @@ function buildNote(n) {
     const dark = contrastInk(n.color);
     if (dark) { el.style.setProperty('--note-fg', dark.fg); el.style.setProperty('--note-head', dark.head); el.style.setProperty('--note-sub', dark.sub); }
   }
+  /* 4chan-style post header: Name MM/DD/YY(Day)HH:MM:SS No.123 */
   const meta = document.createElement('div'); meta.className = 'meta';
-  const b = document.createElement('b'); b.textContent = (n.parent ? '↳ ' : '') + (n.name || 'anon');
-  const t = document.createElement('time');
-  const d = new Date(n.ts);
-  t.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · ' + d.toLocaleDateString([], { day: 'numeric', month: 'short' });
-  meta.append(b);
-  if (n.npc) { const tag = document.createElement('span'); tag.className = 'npc'; tag.textContent = 'NPC'; tag.title = 'Posted by one of the board\u2019s bots'; meta.append(tag); }
-  meta.append(t);
+  const b = document.createElement('b'); b.textContent = shownName(n.name);
+  const t = document.createElement('time'); t.textContent = chanDate(n.ts);
+  const no = document.createElement('a'); no.className = 'no';
+  no.textContent = 'No.' + (n.no || '—'); no.title = 'Reply to this post';
+  meta.append(b, t, no);
   if (n.id !== 'ghost') {
-    const rb = document.createElement('button'); rb.className = 'rbtn'; rb.textContent = '↩';
+    no.addEventListener('click', ev => { ev.stopPropagation(); openReply(n); });
+    const rb = document.createElement('button'); rb.className = 'rbtn'; rb.textContent = '▶';
     rb.title = 'Reply';
     rb.addEventListener('click', ev => { ev.stopPropagation(); openReply(n); });
     meta.append(rb);
   }
   el.append(meta);
-  if (n.text) { const p = document.createElement('p'); p.append(linkify(n.text)); el.append(p); }
+  if (n.media && n.id !== 'ghost') {
+    const f = document.createElement('div'); f.className = 'fileline';
+    f.textContent = 'File: ' + (n.media.url ? 'reaction.gif' : (n.media.kind === 'video' ? 'video.mp4' : 'image.jpg'));
+    el.append(f);
+  }
+  if (n.text || n.parentNo) {
+    const p = document.createElement('p');
+    if (n.parentNo) {
+      const q = document.createElement('a'); q.className = 'ql'; q.textContent = '>>' + n.parentNo;
+      q.addEventListener('click', ev => {
+        ev.stopPropagation();
+        const par = noteData.get(n.parent);
+        if (par) { flyTo(par.x + par.w / 2, par.y + par.h / 2, Math.max(cam.z, 0.9)); setTimeout(() => pulse(par.id), 650); }
+      });
+      p.append(q, document.createTextNode('\n'));
+    }
+    (n.text || '').split('\n').forEach((line, idx, arr) => {
+      if (/^>(?!>)/.test(line)) { const g = document.createElement('span'); g.className = 'gt'; g.append(linkify(line)); p.append(g); }
+      else p.append(linkify(line));
+      if (idx < arr.length - 1) p.append(document.createTextNode('\n'));
+    });
+    el.append(p);
+  }
   if (Array.isArray(n.strokes) && n.strokes.length) {
     const c = document.createElement('canvas'); el.append(c);
     requestAnimationFrame(() => renderStrokes(c, n.strokes, n.cw, n.ch, n.w - 28));
   }
   if (n.media && n.media.url) {
     const im = document.createElement('img'); im.loading = 'lazy'; im.referrerPolicy = 'no-referrer';
-    im.src = n.media.url; im.alt = 'GIF posted by ' + (n.name || 'anon');
+    im.src = n.media.url; im.alt = 'GIF posted by ' + shownName(n.name);
     im.onerror = () => im.remove(); el.append(im);
-    const cr = document.createElement('div'); cr.className = 'gifcredit'; cr.textContent = 'GIF via GIPHY'; el.append(cr);
+    const cr = document.createElement('div'); cr.className = 'gifcredit'; cr.textContent = 'via GIPHY'; el.append(cr);
   } else if (n.media) {
     if (n.media.kind === 'video') {
       const v = document.createElement('video');
@@ -304,7 +332,7 @@ let chipTO = null;
 function announce(n) {
   const chip = $('newChip');
   chip.innerHTML = '';
-  const b = document.createElement('b'); b.textContent = (n.name || 'anon') + ' posted a note';
+  const b = document.createElement('b'); b.textContent = shownName(n.name) + ' posted No.' + (n.no || '');
   const s = document.createElement('small'); s.textContent = 'View';
   chip.append(b, s);
   chip.hidden = false;
@@ -408,7 +436,7 @@ function startStream() {
 /* ---------- username ---------- */
 let myName = '';
 const whoName = $('whoName'), whoEdit = $('whoEdit'), whoInput = $('whoInput');
-function showName() { whoName.textContent = myName || 'anon'; $('cName').textContent = CFG.owner ? 'Whiteboard' : (myName || 'anon'); }
+function showName() { whoName.textContent = shownName(myName); $('cName').textContent = CFG.owner ? 'Whiteboard' : shownName(myName); }
 async function initName() {
   try { const s = localStorage.getItem('db_name'); if (s) { myName = s; showName(); } } catch {}
   try {
@@ -516,7 +544,7 @@ swatch.style.background = TOOLCOL.pencil;
 const cpick = $('cpick'), cpWheel = $('cpWheel'), cpLight = $('cpLight'), cpPrev = $('cpPrev'), cpHexEl = $('cpHex');
 let cpH = 210, cpS = .05, cpL = .44, cpMode = 'ink';
 const PRESETS = ['#111113','#55555c','#e5484d','#f76b15','#e3b505','#30a46c','#12a594','#1b3fe0','#6e56cf','#d6409f','#e86f9e','#7a4a21','#8b8b93','#0e7490'];
-const PAPERS = ['#f3f2ee','#ffe98f','#ffd0dc','#cfe6ff','#d3f5d0','#e4d8ff','#1b1b1e'];
+const PAPERS = ['#d6daf0','#f0e0d6','#ffe98f','#ffd0dc','#d3f5d0','#e4d8ff','#1b1b1e'];
 function hslToHex(h, s, l) {
   const a = s * Math.min(l, 1 - l);
   const f = n => { const k = (n + h / 30) % 12; const v = l - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1))); return Math.round(v * 255).toString(16).padStart(2, '0'); };
@@ -639,7 +667,7 @@ function openComposer() {
   showName();
   requestAnimationFrame(setupCCanvas);
 }
-function openReply(n) { replyTo = { id: n.id, name: n.name || 'anon' }; openComposer(); }
+function openReply(n) { replyTo = { id: n.id, name: '>>' + (n.no || '') }; openComposer(); }
 $('add').onclick = () => { replyTo = null; openComposer(); };
 $('cCancel').onclick = () => { overlay.hidden = true; };
 $('cClose').onclick = () => { overlay.hidden = true; };
@@ -663,7 +691,7 @@ cPost.onclick = async () => {
       cw: draft.cw, ch: draft.ch, color: draft.color, x: 0, y: 0, w: draft.w, h: 10, media: null, ts: Date.now() });
     probe.style.visibility = 'hidden'; world.append(probe);
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    let h = Math.max(120, Math.round(probe.offsetHeight));
+    let h = Math.max(70, Math.round(probe.offsetHeight));
     if (draft.mediaToken) h += 160;
     probe.remove();
     try {
@@ -721,7 +749,7 @@ function endGhost() {
 $('placeCancel').onclick = () => { endGhost(); overlay.hidden = false; requestAnimationFrame(setupCCanvas); };
 $('placeOk').onclick = async () => {
   if (!ghostEl || !draft) return;
-  const h = Math.max(120, Math.round(ghostEl.offsetHeight));
+  const h = Math.max(70, Math.round(ghostEl.offsetHeight));
   const body = {
     name: myName, text: draft.text, strokes: draft.strokes, cw: draft.cw, ch: draft.ch,
     color: draft.color, x: Math.round(ghostPos.x), y: Math.round(ghostPos.y), w: draft.w, h,

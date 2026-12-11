@@ -22,6 +22,8 @@ alter table notes add column if not exists etch_status text not null default 'pe
 alter table notes add column if not exists etch_tx text;
 alter table notes add column if not exists npc boolean not null default false;
 alter table notes add column if not exists media_url text;
+alter table notes add column if not exists no bigserial;
+alter table notes add column if not exists parent_no bigint;
 create table if not exists settings (
   k text primary key,
   v text not null
