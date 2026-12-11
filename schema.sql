@@ -20,6 +20,8 @@ create table if not exists notes (
 alter table notes add column if not exists parent_id text;
 alter table notes add column if not exists etch_status text not null default 'pending';
 alter table notes add column if not exists etch_tx text;
+alter table notes add column if not exists npc boolean not null default false;
+alter table notes add column if not exists media_url text;
 create table if not exists settings (
   k text primary key,
   v text not null

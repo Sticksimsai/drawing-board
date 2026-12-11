@@ -246,7 +246,9 @@ function buildNote(n) {
   const t = document.createElement('time');
   const d = new Date(n.ts);
   t.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · ' + d.toLocaleDateString([], { day: 'numeric', month: 'short' });
-  meta.append(b, t);
+  meta.append(b);
+  if (n.npc) { const tag = document.createElement('span'); tag.className = 'npc'; tag.textContent = 'NPC'; tag.title = 'Posted by one of the board\u2019s bots'; meta.append(tag); }
+  meta.append(t);
   if (n.id !== 'ghost') {
     const rb = document.createElement('button'); rb.className = 'rbtn'; rb.textContent = '↩';
     rb.title = 'Reply';
@@ -257,9 +259,14 @@ function buildNote(n) {
   if (n.text) { const p = document.createElement('p'); p.append(linkify(n.text)); el.append(p); }
   if (Array.isArray(n.strokes) && n.strokes.length) {
     const c = document.createElement('canvas'); el.append(c);
-    requestAnimationFrame(() => renderStrokes(c, n.strokes, n.cw, n.ch, n.w - 22));
+    requestAnimationFrame(() => renderStrokes(c, n.strokes, n.cw, n.ch, n.w - 28));
   }
-  if (n.media) {
+  if (n.media && n.media.url) {
+    const im = document.createElement('img'); im.loading = 'lazy'; im.referrerPolicy = 'no-referrer';
+    im.src = n.media.url; im.alt = 'GIF posted by ' + (n.name || 'anon');
+    im.onerror = () => im.remove(); el.append(im);
+    const cr = document.createElement('div'); cr.className = 'gifcredit'; cr.textContent = 'GIF via GIPHY'; el.append(cr);
+  } else if (n.media) {
     if (n.media.kind === 'video') {
       const v = document.createElement('video');
       v.src = '/api/media/' + n.media.id; v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true;
@@ -272,7 +279,7 @@ function buildNote(n) {
     }
   }
   if ((n.text || '').trim().toLowerCase() === 'gm') { const s = document.createElement('span'); s.className = 'sun'; s.textContent = '🌞'; el.append(s); }
-  el.append(etchStamp(n.etch, n.id));
+  if (!n.npc) el.append(etchStamp(n.etch, n.id));
   const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.title = 'Remove (owner)';
   del.addEventListener('click', async () => { try { await api('/api/notes/' + n.id, { method: 'DELETE' }); } catch (e) { toast(e.message); } });
   el.append(del);
@@ -430,7 +437,7 @@ const overlay = $('overlay'), composer = $('composer'), cText = $('cText'), cCan
 let cStrokes = [], cur = null, drawing = false, lastPt = null;
 let mediaToken = null, mediaKind = null, mediaUrl = null;
 let paperColor = DEFAULT_PAPER;
-let noteW = 280;
+let noteW = 320;
 const TOOLCOL = { pencil: '#55555c', pen: '#1b3fe0', hi: '#ffe14d' };
 const TOOLW = { pencil: 2.2, pen: 3.2, hi: 14 };
 let tool = 'pencil';
@@ -539,7 +546,7 @@ function drawWheel() {
 }
 function applyPick(hex) {
   if (cpMode === 'ink') { if (TOOLCOL[tool] !== undefined) { TOOLCOL[tool] = hex; swatch.style.background = hex; } }
-  else { paperColor = hex; composer.style.setProperty('--c-bg', hex); updatePost(); }
+  else { setPaper(hex); }
   cpPrev.style.background = hex; cpHexEl.textContent = hex;
   cpLight.style.background = 'linear-gradient(90deg,#000,hsl(' + Math.round(cpH) + ',100%,50%),#fff)';
 }
@@ -572,27 +579,24 @@ function openPicker(mode, current) {
   cpick.hidden = false; drawWheel(); applyPick(cu);
 }
 swatch.addEventListener('click', () => { if (!cpick.hidden && cpMode === 'ink') { cpick.hidden = true; return; } openPicker('ink', TOOLCOL[tool] || '#6b6f76'); });
-$('paperBtn').addEventListener('click', () => {
-  if (!cpick.hidden && cpMode === 'paper') { cpick.hidden = true; return; }
-  openPicker('paper', paperColor);
+function setPaper(hex) {
+  paperColor = hex; composer.style.setProperty('--c-bg', hex);
+  composer.classList.toggle('dark', !!contrastInk(hex));
+  document.querySelectorAll('#paperRow button').forEach(b => b.setAttribute('aria-checked', b.dataset.c === hex ? 'true' : 'false'));
+  updatePost();
+}
+PAPERS.forEach(col => {
+  const b = document.createElement('button'); b.style.background = col; b.dataset.c = col;
+  b.setAttribute('role', 'radio'); b.setAttribute('aria-label', 'Note colour ' + col);
+  b.addEventListener('click', () => setPaper(col));
+  $('paperRow').append(b);
 });
+function setSize(w) {
+  noteW = w;
+  document.querySelectorAll('#sizeRow button').forEach(b => b.setAttribute('aria-checked', Number(b.dataset.w) === w ? 'true' : 'false'));
+}
+document.querySelectorAll('#sizeRow button').forEach(b => b.addEventListener('click', () => setSize(Number(b.dataset.w))));
 $('cpDone').addEventListener('click', () => { cpick.hidden = true; });
-
-/* resize handle — free up to the board cap */
-let resizing = null;
-$('cResize').addEventListener('pointerdown', e => {
-  e.preventDefault(); e.stopPropagation();
-  $('cResize').setPointerCapture(e.pointerId);
-  resizing = { x: e.clientX, w: noteW };
-});
-addEventListener('pointermove', e => {
-  if (!resizing) return;
-  const w = resizing.w + (e.clientX - resizing.x);
-  noteW = Math.max(220, Math.min(CFG.maxCap.w, w));
-  composer.style.width = noteW + 'px';
-  setupCCanvas();
-});
-addEventListener('pointerup', () => { resizing = null; });
 
 /* upload */
 const fileIn = $('fileIn');
@@ -627,9 +631,9 @@ function openComposer() {
   mediaToken = null; mediaKind = null;
   if (mediaUrl) { URL.revokeObjectURL(mediaUrl); mediaUrl = null; }
   cImg.style.display = 'none'; cVid.style.display = 'none'; cImg.removeAttribute('src'); cVid.removeAttribute('src');
-  paperColor = DEFAULT_PAPER; composer.style.setProperty('--c-bg', DEFAULT_PAPER);
-  noteW = replyTo ? 250 : 280; composer.style.width = noteW + 'px';
-  composer.querySelector('.meta small').textContent = replyTo ? ('Replying to ' + replyTo.name) : 'New note';
+  setPaper(DEFAULT_PAPER);
+  setSize(replyTo ? 240 : 320);
+  $('cMode').textContent = replyTo ? ('Replying to ' + replyTo.name) : 'New note';
   cText.placeholder = replyTo ? ('Reply to ' + replyTo.name + '…') : 'Write something…';
   cPost.textContent = replyTo ? 'Post reply' : 'Place on board';
   showName();
@@ -638,6 +642,7 @@ function openComposer() {
 function openReply(n) { replyTo = { id: n.id, name: n.name || 'anon' }; openComposer(); }
 $('add').onclick = () => { replyTo = null; openComposer(); };
 $('cCancel').onclick = () => { overlay.hidden = true; };
+$('cClose').onclick = () => { overlay.hidden = true; };
 addEventListener('resize', () => { if (!overlay.hidden) setupCCanvas(); });
 
 /* ---------- ghost placement ---------- */
@@ -785,8 +790,52 @@ document.addEventListener('click', e => { if (!e.target.closest('#searchWrap')) 
 /* ---------- help ---------- */
 let etchCount = 0;
 function setEtchCount(n) { etchCount = n; $('etchCount').textContent = String(n); $('statEtched').textContent = String(n); }
+/* how-it-works animation: three scenes on a loop while the dialog is open */
+const how = $('howAnim'), stepsEl = document.querySelector('.steps');
+let howTimers = [];
+const HOW_TEXT = 'gm. first note on the board', HOW_HASH = '9c2e41b7a0d35f6e8812c4f09ab37d51e6f0c2a4b98d7713';
+function howStep(n) {
+  how.classList.remove('s1', 's2', 's3', 'etched'); if (n) how.classList.add('s' + n);
+  document.querySelectorAll('.steps .step').forEach(el => el.classList.toggle('on', Number(el.dataset.step) === n));
+}
+function stopHow() { howTimers.forEach(t => { clearTimeout(t); clearInterval(t); }); howTimers = []; }
+function startHow() {
+  stopHow();
+  const at = (ms, fn) => howTimers.push(setTimeout(fn, ms));
+  const aText = $('aText'), aHash = $('aHash'), aMemoHash = $('aMemoHash'), aBadge = $('aBadge');
+  const setBadge = done => { aBadge.classList.toggle('done', done); aBadge.querySelector('em').textContent = done ? 'Etched' : 'Etching'; };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    stepsEl.classList.remove('live');
+    aText.textContent = HOW_TEXT; aHash.textContent = HOW_HASH; aMemoHash.textContent = HOW_HASH.slice(0, 8) + '…';
+    how.classList.add('s3', 'etched'); setBadge(true); return;
+  }
+  stepsEl.classList.add('live');
+  const run = () => {
+    aText.textContent = ''; aHash.innerHTML = '&nbsp;'; aMemoHash.textContent = '········'; setBadge(false); howStep(0);
+    at(250, () => howStep(1));
+    for (let i = 1; i <= HOW_TEXT.length; i++) at(500 + i * 62, () => { aText.textContent = HOW_TEXT.slice(0, i); });
+    at(3100, () => {
+      howStep(2);
+      const hex = '0123456789abcdef'; let ticks = 0;
+      const iv = setInterval(() => {
+        ticks++;
+        const fixed = Math.floor(ticks / 26 * HOW_HASH.length);
+        let out = HOW_HASH.slice(0, fixed);
+        for (let i = fixed; i < HOW_HASH.length; i++) out += hex[Math.floor(Math.random() * 16)];
+        aHash.textContent = out;
+        if (ticks >= 26) { clearInterval(iv); aHash.textContent = HOW_HASH; }
+      }, 70);
+      howTimers.push(iv);
+    });
+    at(5900, () => { howStep(3); aMemoHash.textContent = HOW_HASH.slice(0, 8) + '…'; });
+    at(7000, () => { how.classList.add('etched'); setBadge(true); });
+    at(10600, run);
+  };
+  run();
+}
+function closeHelp() { $('helpOv').hidden = true; stopHow(); try { localStorage.setItem('wb_intro_seen', '1'); } catch {} }
 async function openHelp() {
-  $('helpOv').hidden = false;
+  $('helpOv').hidden = false; startHow();
   try {
     const et = await api('/api/etch');
     setEtchCount(et.etched || 0);
@@ -799,12 +848,13 @@ async function openHelp() {
 }
 $('helpBtn').onclick = openHelp;
 $('etchPill').onclick = openHelp;
-$('helpClose').onclick = () => { $('helpOv').hidden = true; };
-$('helpOv').addEventListener('click', e => { if (e.target === $('helpOv')) $('helpOv').hidden = true; });
+$('helpClose').onclick = closeHelp;
+$('helpGo').onclick = closeHelp;
+$('helpOv').addEventListener('click', e => { if (e.target === $('helpOv')) closeHelp(); });
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (!$('etchOv').hidden) $('etchOv').hidden = true;
-    else if (!$('helpOv').hidden) $('helpOv').hidden = true;
+    else if (!$('helpOv').hidden) closeHelp();
     else if (ghostEl) { endGhost(); overlay.hidden = false; requestAnimationFrame(setupCCanvas); }
   }
 });
@@ -858,6 +908,8 @@ async function boot() {
   }
   try { setEtchCount((await api('/api/etch')).etched || 0); } catch {}
   startStream();
+  let seen = false; try { seen = !!localStorage.getItem('wb_intro_seen'); } catch {}
+  if (!seen) openHelp();      /* first visit: show how it works */
 }
 boot();
 })();

@@ -85,8 +85,8 @@ function noteRow(r) {
   return {
     id: r.id, name: r.name, text: r.text_body, strokes: r.strokes, cw: r.cw, ch: r.ch,
     color: r.color, x: r.x, y: r.y, w: r.w, h: r.h, pinned: r.pinned,
-    parent: r.parent_id || null, etch: r.etch_tx || null,
-    media: r.media_id ? { id: r.media_id, kind: r.media_kind } : null,
+    parent: r.parent_id || null, etch: r.etch_tx || null, npc: !!r.npc,
+    media: r.media_id ? { id: r.media_id, kind: r.media_kind } : (r.media_url ? { url: r.media_url, kind: 'gif' } : null),
     ts: new Date(r.created_at).getTime(),
   };
 }
@@ -424,6 +424,164 @@ app.get('/api/etch', async (req, res) => {
   res.json(out);
 });
 
+/* ---------------- background characters (NPCs) ----------------
+ * Labelled bot accounts that post light meme chatter every few minutes so the
+ * board is never dead. They are tagged NPC in the UI and are never etched.
+ * NPC_ENABLED=false turns them off. GIPHY_API_KEY lets them post GIFs. */
+const NPC_ENABLED = process.env.NPC_ENABLED !== 'false';
+const GIPHY_API_KEY = process.env.GIPHY_API_KEY || '';
+const NPC_MIN_MS = Number(process.env.NPC_MIN_MINUTES || 3) * 60e3;
+const NPC_MAX_MS = Number(process.env.NPC_MAX_MINUTES || 7) * 60e3;
+const NPC_NAMES = ['pixelgoblin','mossy','toastenjoyer','lurkmaster','nightowl','beanz','crouton','dialup56k','snackwizard',
+  'gremlin_hrs','ok_computer','zzz_top','meme_archiv','capslock','softboiled','wifi_ghost','tabhoarder','yeet_street','pondfrog','noodlearm'];
+const NPC_LINES = [
+  'who else is here instead of doing the thing they opened their laptop to do',
+  'reminder that every meme you love was once posted by someone at 3am with zero likes',
+  'the distracted boyfriend meme is older than some people in this chat. let that sink in',
+  'petition to bring back rage comics. unironically',
+  'i have 400 reaction images saved and i still use the same four',
+  'gm to everyone except whoever invented the unskippable ad',
+  'new format just dropped and i already hate how much i like it',
+  'top text. bottom text. we had it all and we threw it away',
+  'my camera roll is 90% screenshots of things i meant to send someone',
+  'the best memes need zero context and this is a hill i will stay on',
+  'somebody explain the new one to me like i have been offline since 2016',
+  'deep fried memes walked so cursed images could run',
+  'i laughed at a jpeg for five minutes today. peak human experience',
+  'rate my setup: one monitor, forty tabs, no plan',
+  'low effort posts are an art form and i will not be taking questions',
+  'this board is basically a group chat with better lighting',
+  'the cat memes never missed. not once. twenty years undefeated',
+  'you ever see a meme so good you get angry you did not make it',
+  'gn to the three people still scrolling',
+  'i came here to post something and immediately forgot what',
+  'loss is still funny and you cannot convince me otherwise',
+  'reaction gifs are a complete language. i am fluent',
+  'every group chat has one person who only replies in stickers. it is me',
+  'that feeling when the reply is funnier than the post',
+  'screenshotting this board for the archive. history will want it',
+  'someone drop the worst meme they have saved. no judging. some judging',
+  'ok who drew that. show yourself',
+  'the comments are always better than the thing. always',
+  'i miss when memes had impact font and no explanation',
+  'posting this so future me knows i was here',
+  'big wall energy. somebody put a doodle next to this',
+  'is it still a meme if only you and one other person get it. asking for me',
+  'the frog. the dog. the cat with the bread. the classics',
+  'i do not have a point i just like the sticky notes',
+  'whoever keeps moving to the far corner of the board, i see you',
+  'tried to explain a meme to my family at dinner. do not recommend',
+  'unpopular opinion: the template is funnier than most captions people put on it',
+  'that one sound effect lives in my head rent free',
+  'this is fine. everything is fine. the room is only slightly on fire',
+  'day one on the board. the lore starts here',
+];
+const NPC_REPLIES = [
+  'real', 'this one gets it', 'hard agree', 'i feel personally called out', 'saving this',
+  'you did not have to come at me like that', 'ok that got me', 'underrated post',
+  'counterpoint: no', 'somebody had to say it', 'reading this from the corner of the board',
+  'this is the content i came for', 'bold. correct, but bold', 'adding this to the lore',
+  'i was about to post the same thing', 'lol', 'the accuracy', 'big if true',
+  'my honest reaction: same', 'frame this one',
+];
+const NPC_GIF_QUERIES = ['reaction', 'cat', 'dog', 'this is fine', 'mind blown', 'dancing', 'typing', 'facepalm', 'celebrate', 'confused', 'thumbs up', 'popcorn'];
+const NPC_GIF_CAPTIONS = ['me reading this board', 'live footage of me', 'mood', 'no notes', 'current status', 'that is all', 'posting and leaving', ''];
+const NPC_COLORS = [null, null, null, '#ffe98f', '#ffd0dc', '#cfe6ff', '#d3f5d0', '#e4d8ff'];
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+/* tiny doodles as stroke data on a 300x180 canvas */
+function npcDoodle() {
+  const ink = pick(['#111113', '#1b3fe0', '#e5484d', '#30a46c', '#6e56cf']);
+  const circle = (cx, cy, r, n = 22) => { const p = []; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; p.push(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r)); } return p; };
+  const shapes = [
+    () => [circle(150, 90, 60), circle(128, 74, 6, 10), circle(172, 74, 6, 10), [118, 104, 132, 122, 150, 128, 168, 122, 182, 104]],                 // smiley
+    () => [[40, 150, 90, 120, 130, 132, 180, 80, 220, 96, 262, 36], [232, 34, 262, 36, 258, 66]],                                                // line going up
+    () => [[150, 26, 168, 72, 216, 74, 178, 104, 192, 152, 150, 124, 108, 152, 122, 104, 84, 74, 132, 72, 150, 26]],                              // star
+    () => [[150, 150, 96, 100, 92, 66, 116, 46, 150, 70, 184, 46, 208, 66, 204, 100, 150, 150]],                                                 // heart
+    () => [[60, 60, 240, 60, 240, 130, 110, 130, 80, 156, 86, 130, 60, 130, 60, 60], [96, 86, 204, 86], [96, 106, 170, 106]],                     // speech bubble
+  ];
+  return pick(shapes)().map(pts => ({ t: 'pen', c: ink, w: 3.2, pts }));
+}
+async function npcGif() {
+  if (!GIPHY_API_KEY) return null;
+  try {
+    const u = 'https://api.giphy.com/v1/gifs/search?api_key=' + encodeURIComponent(GIPHY_API_KEY) +
+      '&q=' + encodeURIComponent(pick(NPC_GIF_QUERIES)) + '&limit=25&rating=g&lang=en&offset=' + Math.floor(Math.random() * 40);
+    const r = await fetch(u);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const g = pick(j.data || []);
+    const img = g && g.images && (g.images.fixed_width || g.images.downsized);
+    if (!img || !/^https:\/\/[a-z0-9.-]*giphy\.com\//.test(img.url)) return null;
+    return { url: img.url, w: Number(img.width) || 200, h: Number(img.height) || 150 };
+  } catch { return null; }
+}
+async function npcFreeSpot(w, h) {
+  const recent = (await pool.query(`select x, y, w, h from notes order by created_at desc limit 30`)).rows;
+  for (let i = 0; i < 14; i++) {
+    const anchor = recent.length ? pick(recent) : { x: -130, y: -90, w: 260, h: 180 };
+    const a = Math.random() * Math.PI * 2, d = 330 + Math.random() * 620;
+    const x = Math.round(anchor.x + anchor.w / 2 + Math.cos(a) * d - w / 2);
+    const y = Math.round(anchor.y + anchor.h / 2 + Math.sin(a) * d * 0.75 - h / 2);
+    if (!(await overlapViolation({ x, y, w, h }, null))) return { x, y };
+  }
+  return null;
+}
+async function npcInsert(n) {
+  const id = uid('n');
+  await pool.query(
+    `insert into notes (id, name, device, text_body, strokes, cw, ch, color, x, y, w, h, parent_id, npc, media_url, etch_status)
+     values ($1,$2,'npc',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,true,$13,'skip')`,
+    [id, n.name, n.text || '', JSON.stringify(n.strokes || []), n.strokes ? 300 : null, n.strokes ? 180 : null,
+     n.color || null, n.x, n.y, n.w, n.h, n.parent || null, n.mediaUrl || null]);
+  const row = (await pool.query(`select * from notes where id = $1`, [id])).rows[0];
+  broadcast('note', noteRow(row));
+}
+async function npcTick() {
+  try {
+    const day = (await pool.query(`select count(*)::int as n from notes where npc and created_at > now() - interval '24 hours'`)).rows[0].n;
+    if (day >= 200) return;
+    const name = pick(NPC_NAMES);
+    const roll = Math.random();
+    if (roll < 0.28) {                                  // reply to a recent NPC note
+      const targets = (await pool.query(`select id, x, y, w, h, name from notes where npc order by created_at desc limit 15`)).rows.filter(t => t.name !== name);
+      if (targets.length) {
+        const t = pick(targets), w = 230, h = 120;
+        const spot = await clusterSpot(t, w, h);
+        return await npcInsert({ name, text: pick(NPC_REPLIES), x: spot.x, y: spot.y, w, h, parent: t.id });
+      }
+    }
+    if (roll < 0.5) {                                   // GIF (needs GIPHY_API_KEY) or a doodle
+      const gif = await npcGif();
+      if (gif) {
+        const w = 250, h = Math.round(64 + (w - 28) * gif.h / gif.w + 26);
+        const spot = await npcFreeSpot(w, h); if (!spot) return;
+        return await npcInsert({ name, text: pick(NPC_GIF_CAPTIONS), x: spot.x, y: spot.y, w, h, mediaUrl: gif.url, color: pick(NPC_COLORS) });
+      }
+      const w = 250, h = 230;
+      const spot = await npcFreeSpot(w, h); if (!spot) return;
+      return await npcInsert({ name, text: '', strokes: npcDoodle(), x: spot.x, y: spot.y, w, h, color: pick(NPC_COLORS) });
+    }
+    const used = new Set((await pool.query(`select text_body from notes where npc order by created_at desc limit 30`)).rows.map(r => r.text_body));
+    const fresh = NPC_LINES.filter(l => !used.has(l));
+    const text = pick(fresh.length ? fresh : NPC_LINES);
+    const w = 250 + Math.floor(Math.random() * 3) * 20, h = Math.max(120, 78 + Math.ceil(text.length / 30) * 21);
+    const spot = await npcFreeSpot(w, h); if (!spot) return;
+    await npcInsert({ name, text, x: spot.x, y: spot.y, w, h, color: pick(NPC_COLORS) });
+  } catch (e) { console.error('npc tick failed:', e.message); }
+}
+function npcSchedule(first) {
+  const wait = first ? 40e3 : NPC_MIN_MS + Math.random() * Math.max(0, NPC_MAX_MS - NPC_MIN_MS);
+  setTimeout(async () => { await npcTick(); npcSchedule(false); }, wait).unref();
+}
+async function npcInit() {
+  if (!NPC_ENABLED) return;
+  for (const n of NPC_NAMES)
+    await pool.query(`insert into usernames (key, display, device) values ($1,$2,'npc') on conflict (key) do nothing`, [n.toLowerCase(), n]);
+  npcSchedule(true);
+  console.log('npcs: on | gifs:', GIPHY_API_KEY ? 'on' : 'off (set GIPHY_API_KEY)');
+}
+
 /* ---------------- boot ---------------- */
 async function main() {
   const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
@@ -442,6 +600,7 @@ async function main() {
   await etchInit();
   setInterval(etchLoop, 20000).unref();
   setTimeout(etchLoop, 8000).unref();
+  await npcInit();
   app.listen(PORT, () => console.log('Whiteboard on :' + PORT,
     '| moderation:', moderationEnabled ? 'on' : 'off (uploads disabled)'));
 }
