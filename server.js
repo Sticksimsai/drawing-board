@@ -1,4 +1,4 @@
-/* The Drawing Board — server
+/* Whiteboard — server
  * Express + Postgres. Infinite shared sticky-note canvas with:
  *  - spatial note queries, SSE live updates
  *  - server-side image moderation (Anthropic vision; fail closed)
@@ -20,7 +20,7 @@ const DATABASE_URL = process.env.DATABASE_URL;
 const OWNER_SECRET = process.env.OWNER_SECRET || '';
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
 const MODERATION_MODEL = process.env.MODERATION_MODEL || 'claude-haiku-4-5';
-const X_URL = process.env.X_URL || 'https://x.com';
+const X_URL = process.env.X_URL || 'https://x.com/SolWhiteBoard';
 
 const MAX_W = 560, MAX_H = 680;     // note size cap (free for everyone)
 const MIN_W = 180, MIN_H = 120;
@@ -392,7 +392,7 @@ async function etchLoop() {
     }
     for (const r of rows) {
       try {
-        const memo = 'drawingboard:v1:' + r.id + ':' + noteFingerprint(r);
+        const memo = 'whiteboard:v1:' + r.id + ':' + noteFingerprint(r);
         const tx = new Transaction().add(new TransactionInstruction({ keys: [], programId: MEMO_PROGRAM, data: Buffer.from(memo, 'utf8') }));
         const sig = await sendAndConfirmTransaction(etchConn, tx, [etchWallet], { commitment: 'confirmed' });
         await pool.query(`update notes set etch_status = 'done', etch_tx = $2 where id = $1`, [r.id, sig]);
@@ -423,7 +423,7 @@ async function main() {
   await etchInit();
   setInterval(etchLoop, 20000).unref();
   setTimeout(etchLoop, 8000).unref();
-  app.listen(PORT, () => console.log('The Drawing Board on :' + PORT,
+  app.listen(PORT, () => console.log('Whiteboard on :' + PORT,
     '| moderation:', moderationEnabled ? 'on' : 'off (uploads disabled)'));
 }
 main().catch(e => { console.error('boot failed:', e); process.exit(1); });

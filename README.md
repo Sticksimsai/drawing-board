@@ -1,4 +1,4 @@
-# The Drawing Board
+# Whiteboard
 
 An infinite shared sheet of paper. Pan anywhere, zoom, and stick a note — text, a drawing, an image — wherever you like. Live for everyone, completely free.
 

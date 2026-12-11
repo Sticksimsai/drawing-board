@@ -1,4 +1,4 @@
-/* The Drawing Board — infinite canvas client */
+/* Whiteboard — infinite canvas client */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -31,7 +31,7 @@ async function api(path, opts) {
 }
 
 /* ---------- config ---------- */
-let CFG = { moderationEnabled: false, maxCap: { w: 560, h: 680 }, xUrl: 'https://x.com', owner: false };
+let CFG = { moderationEnabled: false, maxCap: { w: 560, h: 680 }, xUrl: 'https://x.com/SolWhiteBoard', owner: false };
 const DEFAULT_PAPER = '#fff3a8';
 
 /* ---------- toast & pill ---------- */

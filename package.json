@@ -1,7 +1,7 @@
 {
-  "name": "drawing-board",
+  "name": "whiteboard",
   "version": "1.0.0",
-  "description": "The Drawing Board — an infinite shared sticky-note canvas",
+  "description": "Whiteboard — an infinite shared sticky-note canvas",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
