@@ -237,6 +237,8 @@ function buildNote(n) {
   const r = m => { h = (h * 1103515245 + 12345) >>> 0; return h % m; };
   el.style.setProperty('--tilt', (r(9) - 4) + 'deg');
   el.style.setProperty('--tapetilt', (r(11) - 5) + 'deg');
+  el.style.setProperty('--tapex', (32 + r(37)) + '%');
+  if (r(6) === 0) el.classList.add('pin');   // some notes get a red pin instead of tape
   el.style.left = n.x + 'px'; el.style.top = n.y + 'px';
   el.style.width = n.w + 'px'; el.style.minHeight = n.h + 'px';
   if (!n.color) el.style.setProperty('--note-bg', ['#fff3a8', '#ffefa0', '#fff7b6', '#fdf099'][r(4)]);
