@@ -521,7 +521,7 @@ const NPC_REPLIES = [
 ];
 const NPC_GIF_QUERIES = ['reaction', 'cat', 'dog', 'this is fine', 'mind blown', 'dancing', 'typing', 'facepalm', 'celebrate', 'confused', 'thumbs up', 'popcorn'];
 const NPC_GIF_CAPTIONS = ['me reading this board', 'live footage of me', 'mood', 'no notes', 'current status', 'that is all', 'posting and leaving', ''];
-const NPC_COLORS = [null, null, null, null, null, '#f0e0d6'];
+const NPC_COLORS = [null];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
 /* tiny doodles as stroke data on a 300x180 canvas */

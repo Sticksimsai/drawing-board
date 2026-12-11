@@ -32,7 +32,7 @@ async function api(path, opts) {
 
 /* ---------- config ---------- */
 let CFG = { moderationEnabled: false, maxCap: { w: 560, h: 680 }, xUrl: 'https://x.com/SolWhiteBoard', owner: false };
-const DEFAULT_PAPER = '#d6daf0';
+const DEFAULT_PAPER = '#141416';
 
 /* ---------- toast & pill ---------- */
 let toastTO;
@@ -239,17 +239,14 @@ function buildNote(n) {
   el.className = 'note';
   let h = 2166136261; for (let i = 0; i < n.id.length; i++) h = ((h ^ n.id.charCodeAt(i)) * 16777619) >>> 0;
   const r = m => { h = (h * 1103515245 + 12345) >>> 0; return h % m; };
-  el.style.setProperty('--tilt', ((r(5) - 2) * 0.4).toFixed(1) + 'deg');
   el.style.left = n.x + 'px'; el.style.top = n.y + 'px';
-  el.style.width = n.w + 'px'; el.style.minHeight = n.h + 'px';
-  if (n.color) {
-    el.style.setProperty('--note-bg', n.color);
-    const dark = contrastInk(n.color);
-    if (dark) { el.style.setProperty('--note-fg', dark.fg); el.style.setProperty('--note-head', dark.head); el.style.setProperty('--note-sub', dark.sub); }
-  }
+  el.style.width = n.w + 'px';
+  /* only the board's own palette is honoured, so older or off-palette colours fall back to the default card */
+  const col = PAPERS.includes(n.color) ? n.color : null;
+  if (col) { el.style.setProperty('--note-bg', col); if (!contrastInk(col)) el.classList.add('light'); }
   /* 4chan-style post header: Name MM/DD/YY(Day)HH:MM:SS No.123 */
   const meta = document.createElement('div'); meta.className = 'meta';
-  const b = document.createElement('b'); b.textContent = shownName(n.name);
+  const b = document.createElement('b'); b.textContent = n.npc ? 'Anonymous' : shownName(n.name);
   const t = document.createElement('time'); t.textContent = chanDate(n.ts);
   const no = document.createElement('a'); no.className = 'no';
   no.textContent = 'No.' + (n.no || '—'); no.title = 'Reply to this post';
@@ -554,7 +551,7 @@ swatch.style.background = TOOLCOL.pencil;
 const cpick = $('cpick'), cpWheel = $('cpWheel'), cpLight = $('cpLight'), cpPrev = $('cpPrev'), cpHexEl = $('cpHex');
 let cpH = 210, cpS = .05, cpL = .44, cpMode = 'ink';
 const PRESETS = ['#111113','#55555c','#e5484d','#f76b15','#e3b505','#30a46c','#12a594','#1b3fe0','#6e56cf','#d6409f','#e86f9e','#7a4a21','#8b8b93','#0e7490'];
-const PAPERS = ['#d6daf0','#f0e0d6','#ffe98f','#ffd0dc','#d3f5d0','#e4d8ff','#1b1b1e'];
+const PAPERS = ['#141416','#15231c','#1c1a2b','#2a1a1c','#17202f','#272312','#f3f2ee'];
 function hslToHex(h, s, l) {
   const a = s * Math.min(l, 1 - l);
   const f = n => { const k = (n + h / 30) % 12; const v = l - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1))); return Math.round(v * 255).toString(16).padStart(2, '0'); };
