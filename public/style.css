@@ -134,7 +134,6 @@ body{background:var(--paper);color:var(--ink);font-family:var(--font-hand);font-
 body.owner .note .del{display:block}
 .note.pulse{animation:pulse 2s ease-out}
 @keyframes pulse{0%,60%{outline:6px solid var(--hi-c);outline-offset:4px}100%{outline:0 solid transparent}}
-.note.simple p,.note.simple canvas,.note.simple img,.note.simple video{display:none}
 
 /* entrances + physics */
 @keyframes landIn{0%{transform:scale(.55) rotate(-9deg);opacity:0;filter:blur(3px)}

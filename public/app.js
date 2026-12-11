@@ -176,8 +176,6 @@ function zoomAt(sx, sy, nz) {
   cam.x = w.x - (sx - vw / 2) / nz;
   cam.y = w.y - (sy - vh / 2) / nz;
   apply();
-  const far = nz < 0.5;
-  for (const el of noteEls.values()) el.classList.toggle('simple', far);
 }
 $('zoomIn').onclick = () => zoomAt(vw / 2, vh / 2, Math.min(ZMAX, cam.z * 1.25));
 $('zoomOut').onclick = () => zoomAt(vw / 2, vh / 2, Math.max(ZMIN, cam.z / 1.25));
@@ -282,7 +280,6 @@ function buildNote(n) {
   const del = document.createElement('button'); del.className = 'del'; del.textContent = '✗'; del.title = 'remove (owner)';
   del.addEventListener('click', async () => { try { await api('/api/notes/' + n.id, { method: 'DELETE' }); } catch (e) { toast(e.message); } });
   el.append(del);
-  if (cam.z < 0.5) el.classList.add('simple');
   return el;
 }
 function addNote(n, anim) {
