@@ -11,29 +11,17 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const { Pool } = require('pg');
-const { Connection, Keypair, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction, LAMPORTS_PER_SOL } = require('@solana/web3.js');
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL;
 const OWNER_SECRET = process.env.OWNER_SECRET || '';
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
 const MODERATION_MODEL = process.env.MODERATION_MODEL || 'claude-haiku-4-5';
-const SOLANA_RPC_URL = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
-const TREASURY_WALLET = process.env.TREASURY_WALLET || '';
-const WALLET_ENCRYPTION_KEY = process.env.WALLET_ENCRYPTION_KEY || '';
 const X_URL = process.env.X_URL || 'https://x.com';
 
-const PRICES_SOL = {
-  mega: Number(process.env.PRICE_MEGA_SOL || 0.1),
-  color: Number(process.env.PRICE_COLOR_SOL || 0.01),
-  prime: Number(process.env.PRICE_PRIME_SOL || 1),
-};
-const PRIME_RADIUS = 600;           // world units around (0,0)
-const FREE_W = 340, FREE_H = 420;   // free note cap
-const MEGA_W = 560, MEGA_H = 680;
+const MAX_W = 560, MAX_H = 680;     // note size cap (free for everyone)
 const MIN_W = 180, MIN_H = 120;
 
-const paymentsEnabled = !!WALLET_ENCRYPTION_KEY;
 const moderationEnabled = !!ANTHROPIC_API_KEY;
 
 if (!DATABASE_URL) { console.error('DATABASE_URL is required'); process.exit(1); }
@@ -41,21 +29,6 @@ const pool = new Pool({ connectionString: DATABASE_URL, ssl: DATABASE_URL.includ
 
 const RESERVED = new Set(['whiteboard','drawingboard','drawboard','admin','mod','team','official','janitor','thejanitor']);
 const NAME_RX = /^[a-z0-9_]{3,15}$/i;
-
-/* ---------------- crypto for deposit secrets ---------------- */
-function encKey() { return crypto.createHash('sha256').update(WALLET_ENCRYPTION_KEY).digest(); }
-function encrypt(buf) {
-  const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv('aes-256-gcm', encKey(), iv);
-  const ct = Buffer.concat([c.update(buf), c.final()]);
-  return iv.toString('hex') + ':' + c.getAuthTag().toString('hex') + ':' + ct.toString('hex');
-}
-function decrypt(s) {
-  const [iv, tag, ct] = s.split(':').map(h => Buffer.from(h, 'hex'));
-  const d = crypto.createDecipheriv('aes-256-gcm', encKey(), iv);
-  d.setAuthTag(tag);
-  return Buffer.concat([d.update(ct), d.final()]);
-}
 
 /* ---------------- helpers ---------------- */
 const uid = (p) => p + crypto.randomBytes(8).toString('hex');
@@ -97,10 +70,8 @@ app.get('/healthz', async (req, res) => {
 
 app.get('/api/config', (req, res) => {
   res.json({
-    prices: PRICES_SOL,
-    paymentsEnabled, moderationEnabled,
-    primeRadius: PRIME_RADIUS,
-    freeCap: { w: FREE_W, h: FREE_H }, megaCap: { w: MEGA_W, h: MEGA_H },
+    moderationEnabled,
+    maxCap: { w: MAX_W, h: MAX_H },
     xUrl: X_URL,
     owner: isOwner(req),
   });
@@ -111,7 +82,6 @@ function noteRow(r) {
   return {
     id: r.id, name: r.name, text: r.text_body, strokes: r.strokes, cw: r.cw, ch: r.ch,
     color: r.color, x: r.x, y: r.y, w: r.w, h: r.h, pinned: r.pinned,
-    prime: r.prime_until && new Date(r.prime_until) > new Date(),
     media: r.media_id ? { id: r.media_id, kind: r.media_kind } : null,
     ts: new Date(r.created_at).getTime(),
   };
@@ -171,16 +141,6 @@ async function overlapViolation(rect, excludeId) {
   return null;
 }
 
-async function consumeIntent(intentId, dev, needed) {
-  if (!intentId) return null;
-  const { rows } = await pool.query(`select * from intents where id = $1`, [intentId]);
-  const it = rows[0];
-  if (!it || it.device !== dev || it.status !== 'paid') return null;
-  const feats = new Set(it.features);
-  for (const f of needed) if (!feats.has(f)) return null;
-  return it;
-}
-
 app.post('/api/notes', async (req, res) => {
   try {
     const dev = device(req);
@@ -210,39 +170,22 @@ app.post('/api/notes', async (req, res) => {
     if (!text.trim() && !strokes.length && !media) return res.status(400).json({ error: 'empty note' });
 
     const x = clamp(b.x, -1e6, 1e6), y = clamp(b.y, -1e6, 1e6);
-    let w = clamp(b.w, MIN_W, MEGA_W), h = clamp(b.h, MIN_H, MEGA_H);
+    let w = clamp(b.w, MIN_W, MAX_W), h = clamp(b.h, MIN_H, MAX_H);
     const color = b.color && /^#[0-9a-f]{6}$/i.test(b.color) ? String(b.color).toLowerCase() : null;
-
-    /* which paid features does this note claim? */
-    const needed = [];
-    if (w > FREE_W || h > FREE_H) needed.push('mega');
-    if (color && color !== '#fff3a8') needed.push('color');
-    const cx = x + w / 2, cy = y + h / 2;
-    const inPrime = Math.hypot(cx, cy) <= PRIME_RADIUS;
-    if (inPrime) needed.push('prime');
-
-    let intent = null;
-    if (needed.length && !owner) {
-      if (!paymentsEnabled) return res.status(402).json({ error: 'paid features are not live yet', need: needed });
-      intent = await consumeIntent(b.intentId, dev, needed);
-      if (!intent) return res.status(402).json({ error: 'payment required', need: needed });
-    }
 
     const viol = await overlapViolation({ x, y, w, h }, null);
     if (viol && !owner) return res.status(409).json({ error: viol });
 
     const name = owner ? 'Whiteboard' : String(b.name || 'anon').slice(0, 15);
     const id = uid('n');
-    const primeUntil = inPrime ? (owner ? null : new Date(Date.now() + 24 * 3600e3)) : null;
     const pinned = owner && !!b.pinned;
 
     await pool.query(
-      `insert into notes (id, name, device, text_body, strokes, cw, ch, color, x, y, w, h, pinned, prime_until, media_id, media_kind)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      `insert into notes (id, name, device, text_body, strokes, cw, ch, color, x, y, w, h, pinned, media_id, media_kind)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
       [id, name, dev, text, JSON.stringify(strokes), clamp(b.cw, 100, 1200) || null, clamp(b.ch, 60, 900) || null,
-       color, x, y, w, h, pinned, primeUntil, media ? media.id : null, media ? media.kind : null]);
+       color, x, y, w, h, pinned, media ? media.id : null, media ? media.kind : null]);
     if (media) await pool.query(`update media set used = true where id = $1`, [media.id]);
-    if (intent) await pool.query(`update intents set status = 'used', used_by = $2 where id = $1`, [intent.id, id]);
 
     const row = (await pool.query(`select * from notes where id = $1`, [id])).rows[0];
     const note = noteRow(row);
@@ -379,93 +322,11 @@ app.post('/api/name/suggest', async (req, res) => {
   res.json({ ok: true, name: 'anon' + Date.now().toString(36).slice(-5) });
 });
 
-/* ---------------- payments ---------------- */
-let connection = null;
-if (paymentsEnabled) connection = new Connection(SOLANA_RPC_URL, 'confirmed');
-
-app.post('/api/intent', async (req, res) => {
-  if (!paymentsEnabled) return res.status(503).json({ error: 'paid features are not live yet' });
-  const dev = device(req);
-  if (!dev) return res.status(400).json({ error: 'missing device id' });
-  if (limited('p:' + dev, 3, 30)) return res.status(429).json({ error: 'slow down' });
-  const feats = [...new Set((req.body || {}).features || [])].filter(f => PRICES_SOL[f] != null);
-  if (!feats.length) return res.status(400).json({ error: 'nothing to pay for' });
-  const sol = feats.reduce((s, f) => s + PRICES_SOL[f], 0);
-  const lamports = Math.round(sol * LAMPORTS_PER_SOL);
-  const kp = Keypair.generate();
-  const id = uid('p');
-  await pool.query(
-    `insert into intents (id, device, features, lamports, address, secret_enc, expires_at)
-     values ($1,$2,$3,$4,$5,$6, now() + interval '30 minutes')`,
-    [id, dev, JSON.stringify(feats), lamports, kp.publicKey.toBase58(), encrypt(Buffer.from(kp.secretKey))]);
-  res.json({ ok: true, id, address: kp.publicKey.toBase58(), sol, lamports, expiresInSec: 1800 });
-});
-
-app.get('/api/intent/:id', async (req, res) => {
-  const { rows } = await pool.query(`select id, device, status, lamports, address, expires_at from intents where id = $1`, [req.params.id]);
-  const it = rows[0];
-  if (!it || it.device !== device(req)) return res.status(404).json({ error: 'not found' });
-  res.json({ id: it.id, status: it.status, address: it.address, lamports: Number(it.lamports), expiresAt: it.expires_at });
-});
-
-/* payment checker: every 15s, batched. Late payments (up to 24h after expiry) still credit. */
-async function checkPayments() {
-  if (!paymentsEnabled) return;
-  try {
-    const { rows } = await pool.query(
-      `select id, address, lamports from intents
-       where status = 'pending' and created_at > now() - interval '25 hours' limit 100`);
-    if (!rows.length) return;
-    const keys = rows.map(r => new PublicKey(r.address));
-    const infos = await connection.getMultipleAccountsInfo(keys);
-    for (let i = 0; i < rows.length; i++) {
-      const bal = infos[i] ? infos[i].lamports : 0;
-      if (bal >= Number(rows[i].lamports)) {
-        const upd = await pool.query(
-          `update intents set status = 'paid', paid_at = now() where id = $1 and status = 'pending' returning id`,
-          [rows[i].id]);
-        if (upd.rows[0]) console.log('payment received for intent', rows[i].id, bal, 'lamports');
-      }
-    }
-    await pool.query(`update intents set status = 'expired' where status = 'pending' and expires_at < now() - interval '24 hours'`);
-  } catch (e) { console.error('payment check failed:', e.message); }
-}
-
-/* sweep: hourly; moves (balance - fee) from paid/used intents to the treasury */
-async function sweep() {
-  if (!paymentsEnabled || !TREASURY_WALLET) return;
-  try {
-    const dest = new PublicKey(TREASURY_WALLET);
-    const { rows } = await pool.query(
-      `select id, address, secret_enc from intents
-       where status in ('paid','used') and swept_at is null and paid_at < now() - interval '10 minutes' limit 25`);
-    for (const it of rows) {
-      try {
-        const kp = Keypair.fromSecretKey(new Uint8Array(decrypt(it.secret_enc)));
-        const bal = await connection.getBalance(kp.publicKey, 'confirmed');
-        const fee = 5000;
-        if (bal <= fee) { await pool.query(`update intents set swept_at = now(), sweep_tx = 'empty' where id = $1`, [it.id]); continue; }
-        const tx = new Transaction().add(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: dest, lamports: bal - fee }));
-        const sig = await sendAndConfirmTransaction(connection, tx, [kp], { commitment: 'confirmed' });
-        await pool.query(`update intents set swept_at = now(), sweep_tx = $2 where id = $1`, [it.id, sig]);
-        console.log('swept', (bal - fee) / LAMPORTS_PER_SOL, 'SOL from', it.address, '->', TREASURY_WALLET, sig);
-      } catch (e) { console.error('sweep of', it.address, 'failed:', e.message); }
-    }
-  } catch (e) { console.error('sweep failed:', e.message); }
-}
-
 /* ---------------- boot ---------------- */
 async function main() {
   const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   await pool.query(schema);
-  if (paymentsEnabled) {
-    setInterval(checkPayments, 15000).unref();
-    setInterval(sweep, 3600e3).unref();
-    setTimeout(sweep, 30000).unref();
-  }
   app.listen(PORT, () => console.log('The Drawing Board on :' + PORT,
-    '| payments:', paymentsEnabled ? 'on (' + SOLANA_RPC_URL + ')' : 'off',
-    '| moderation:', moderationEnabled ? 'on' : 'off (uploads disabled)',
-    '| treasury:', TREASURY_WALLET ? 'set' : 'NOT SET'));
+    '| moderation:', moderationEnabled ? 'on' : 'off (uploads disabled)'));
 }
 main().catch(e => { console.error('boot failed:', e); process.exit(1); });

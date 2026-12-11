@@ -13,7 +13,6 @@ create table if not exists notes (
   w           real not null,
   h           real not null,
   pinned      boolean not null default false,
-  prime_until timestamptz,
   media_id    text,
   media_kind  text,                  -- 'image' | 'video'
   created_at  timestamptz not null default now()
@@ -40,20 +39,3 @@ create table if not exists usernames (
   created_at timestamptz not null default now()
 );
 
-create table if not exists intents (
-  id          text primary key,
-  device      text not null,
-  features    jsonb not null,        -- e.g. ["mega","color","prime"]
-  lamports    bigint not null,
-  address     text not null,
-  secret_enc  text not null,         -- aes-256-gcm iv:tag:ct hex, never leaves server
-  status      text not null default 'pending',  -- pending|paid|expired|used
-  used_by     text,
-  created_at  timestamptz not null default now(),
-  expires_at  timestamptz not null,
-  paid_at     timestamptz,
-  paid_tx     text,
-  swept_at    timestamptz,
-  sweep_tx    text
-);
-create index if not exists intents_status_idx on intents (status);
