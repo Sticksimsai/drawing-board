@@ -373,6 +373,7 @@ function noteFingerprint(r) {
   const canon = [r.id, r.name, r.text_body || '', JSON.stringify(r.strokes || []), r.media_id || '', new Date(r.created_at).toISOString()].join('|');
   return crypto.createHash('sha256').update(canon).digest('hex');
 }
+let lastEtchStatusLog = 0;
 async function etchLoop() {
   if (!etchWallet || !etchConn) return;
   try {
@@ -381,7 +382,14 @@ async function etchLoop() {
        where etch_status = 'pending' order by created_at asc limit 5`);
     if (!rows.length) return;
     etchBalance = await etchConn.getBalance(etchWallet.publicKey, 'confirmed');
-    if (etchBalance < 60000) return;      // not funded yet (or running dry) — notes stay pending
+    if (etchBalance < 60000) {            // not funded yet (or running dry) — notes stay pending
+      if (Date.now() - lastEtchStatusLog > 10 * 60e3) {
+        lastEtchStatusLog = Date.now();
+        const waiting = (await pool.query(`select count(*)::int as n from notes where etch_status = 'pending'`)).rows[0].n;
+        console.log('etch status:', waiting, 'notes waiting | wallet balance', etchBalance / LAMPORTS_PER_SOL, 'SOL | needs funding:', etchWallet.publicKey.toBase58());
+      }
+      return;
+    }
     for (const r of rows) {
       try {
         const memo = 'drawingboard:v1:' + r.id + ':' + noteFingerprint(r);
