@@ -4,149 +4,151 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Whiteboard</title>
-<meta name="description" content="Whiteboard — an infinite shared board. Stick a note anywhere; every note is etched onto Solana.">
+<meta name="description" content="Whiteboard — an infinite shared board. Post a note anywhere; every note is etched onto Solana.">
+<meta name="theme-color" content="#0a0a0b">
 <link rel="icon" href="logo.jpg">
 <link rel="apple-touch-icon" href="logo.jpg">
 <meta property="og:title" content="Whiteboard">
-<meta property="og:description" content="An infinite shared board. Stick a note anywhere; every note is etched onto Solana.">
+<meta property="og:description" content="An infinite shared board. Post a note anywhere; every note is etched onto Solana.">
 <meta property="og:image" content="https://thewhiteboard.fun/logo.jpg">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:site" content="@SolWhiteBoard">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Shantell+Sans:ital,wght@0,400;0,600;0,800;1,500&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <canvas id="bg"></canvas>
-<div id="grain"></div>
 <div id="vp"><div id="world"></div></div>
 
 <nav id="nav">
-  <div class="navgrp brand">
-    <img id="logoImg" src="logo.jpg" alt="" width="30" height="30">
-    <h1>whiteboard</h1>
+  <div class="brand">
+    <img id="logoImg" src="logo.jpg" alt="" width="34" height="34">
+    <h1>Whiteboard</h1>
+  </div>
+  <div class="navright">
+    <button id="etchPill" title="How etching works"><i class="dot"></i><span id="etchCount">0</span> etched on Solana</button>
+    <span id="searchWrap">
+      <svg class="sico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="searchIn" placeholder="Search" aria-label="Search notes" autocomplete="off">
+      <div id="searchDrop"></div>
+    </span>
+    <button id="whoName" title="Change your name">…</button>
+    <span id="whoEdit">
+      <input id="whoInput" maxlength="15" placeholder="New name" aria-label="New username">
+      <button id="whoSave">Save</button>
+    </span>
     <a class="navbtn" id="xLink" href="https://x.com/SolWhiteBoard" target="_blank" rel="noopener" aria-label="X" title="X">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24h-6.657l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25h6.826l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
     </a>
     <button class="navbtn" id="helpBtn" aria-label="How it works" title="How it works">?</button>
   </div>
-  <div class="navgrp sk">
-    <span id="searchWrap">
-      <input id="searchIn" placeholder="🔎 search…" aria-label="Search notes" autocomplete="off">
-      <div id="searchDrop" class="sk"></div>
-    </span>
-    <button id="whoName" title="change your name">…</button>
-    <span id="whoEdit">
-      <input id="whoInput" maxlength="15" placeholder="new name" aria-label="New username">
-      <button id="whoSave">ok</button>
-    </span>
-  </div>
 </nav>
 
 <div id="dock">
-  <button class="aid" id="goCenter" title="back to the middle">⌂ centre</button>
-  <button class="aid" id="goLatest" title="jump to the newest note">✦ latest</button>
+  <button class="aid" id="goCenter" title="Back to the middle">Centre</button>
+  <button class="aid" id="goLatest" title="Jump to the newest note">Latest</button>
   <span class="dsep"></span>
   <button class="aid zb" id="zoomOut" aria-label="Zoom out">−</button>
   <button class="aid zb" id="zoomIn" aria-label="Zoom in">+</button>
 </div>
 
-<button id="add">+ stick a note</button>
+<button id="add"><span class="plus">+</span> New note</button>
 
 <div id="placeBar">
-  <button id="placeOk">place here ✓</button>
-  <button id="placeCancel">back to editing</button>
+  <button id="placeCancel">Back</button>
+  <button id="placeOk">Place here</button>
 </div>
 
 <div id="overlay" hidden>
   <div id="composer">
-    <div class="meta"><b id="cName">anon</b><small>new note · drag ↘ to resize</small></div>
-    <textarea id="cText" maxlength="400" placeholder="write something…" aria-label="Note text"></textarea>
+    <div class="meta"><b id="cName">anon</b><small>New note</small></div>
+    <textarea id="cText" maxlength="400" placeholder="Write something…" aria-label="Note text"></textarea>
     <div id="cWrap">
       <canvas id="cCanvas"></canvas>
-      <div id="cHint">…or draw here</div>
+      <div id="cHint">Draw here</div>
     </div>
-    <img id="cImg" alt="attached image">
+    <img id="cImg" alt="Attached image">
     <video id="cVid" muted loop playsinline></video>
     <div id="cTools" role="toolbar" aria-label="Drawing tools">
       <button class="tool" data-tool="pencil" aria-pressed="true" aria-label="Pencil" title="Pencil">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#6b6f76" stroke-width="2"><path d="M4 20l1-5L16 4l4 4L9 19l-5 1z"/><path d="M14 6l4 4"/></svg></button>
-      <button class="tool" data-tool="pen" aria-pressed="false" aria-label="Felt tip" title="Felt tip">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#1a2fae" stroke-width="2.4"><path d="M5 19l2-6 10-9 3 3-9 10-6 2z"/><path d="M5 19h6"/></svg></button>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20l1-5L16 4l4 4L9 19l-5 1z"/><path d="M14 6l4 4"/></svg></button>
+      <button class="tool" data-tool="pen" aria-pressed="false" aria-label="Pen" title="Pen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 19l2-6 10-9 3 3-9 10-6 2z"/><path d="M5 19h6"/></svg></button>
       <button class="tool" data-tool="hi" aria-pressed="false" aria-label="Highlighter" title="Highlighter">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#c9a900" stroke-width="2.4"><path d="M6 15l9-9 4 4-9 9H6v-4z"/><path d="M4 21h9" stroke="#ffe566" stroke-width="4"/></svg></button>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 15l9-9 4 4-9 9H6v-4z"/><path d="M4 21h9" stroke-width="3"/></svg></button>
       <button class="tool" data-tool="eraser" aria-pressed="false" aria-label="Eraser" title="Eraser">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#3a3f45" stroke-width="2"><rect x="4" y="11" width="10" height="7" rx="2" transform="rotate(-20 9 14)"/><path d="M12 19h8"/></svg></button>
-      <button id="swatch" class="on" aria-label="Change ink colour" title="Ink colour"></button>
-      <button class="tool" id="paperBtn" aria-label="Note paper colour" title="Paper colour">🎨</button>
-      <button class="tool" id="upBtn" aria-label="Attach image or GIF" title="Attach image / GIF">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#3a3f45" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg></button>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="11" width="10" height="7" rx="2" transform="rotate(-20 9 14)"/><path d="M12 19h8"/></svg></button>
+      <button id="swatch" class="on" aria-label="Ink colour" title="Ink colour"></button>
+      <span class="tsep"></span>
+      <button class="tool" id="paperBtn" aria-label="Note colour" title="Note colour">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3s6 6.2 6 10.5a6 6 0 01-12 0C6 9.200 12 3 12 3z"/></svg></button>
+      <button class="tool" id="upBtn" aria-label="Attach image or GIF" title="Attach image or GIF">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg></button>
       <input type="file" id="fileIn" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
     </div>
     <div id="cpick" hidden>
       <div id="cpSwatches"></div>
       <canvas id="cpWheel" width="280" height="280" aria-label="Colour wheel"></canvas>
-      <input id="cpLight" type="range" min="12" max="92" value="50" aria-label="Lightness">
-      <div id="cpRow"><span id="cpPrev"></span><code id="cpHex">#6b6f76</code><button id="cpDone">done</button></div>
+      <input id="cpLight" type="range" min="6" max="94" value="50" aria-label="Lightness">
+      <div id="cpRow"><span id="cpPrev"></span><code id="cpHex">#6b6f76</code><button id="cpDone">Done</button></div>
     </div>
     <div id="cActs">
-      <button id="cCancel">bin it</button>
-      <button id="cPost" disabled>stick it ↑</button>
+      <button id="cCancel">Cancel</button>
+      <button id="cPost" disabled>Place on board</button>
     </div>
-    <button id="cResize" aria-label="Resize note">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15l-6 6M21 9L9 21M21 3L3 21"/></svg>
+    <button id="cResize" aria-label="Resize note" title="Drag to resize">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15l-6 6M21 9L9 21"/></svg>
     </button>
   </div>
 </div>
 
-<div id="helpOv" hidden>
-  <div id="helpCard" role="dialog" aria-label="How it works">
-    <h2>how the board works</h2>
-    <h3>the board</h3>
-    <ul>
-      <li>it's <mark>one infinite sheet</mark> — drag to wander, pinch or ctrl+scroll to zoom</li>
-      <li>stick your note <mark>wherever you like</mark> (just don't bury anyone)</li>
-      <li><mark>everything is free</mark> — size, colours, any spot on the board</li>
-    </ul>
-    <h3>sticking a note</h3>
-    <ul>
-      <li>hit <kbd>+ stick a note</kbd> → <mark>write</mark>, <mark>draw</mark> or <mark>attach a pic/GIF</mark> — any mix</li>
-      <li>tap the <mark>colour dot</mark> for the ink colour wheel, 🎨 for paper colour</li>
-      <li>drag the <mark>↘ corner</mark> to make it as big as you like</li>
-      <li><kbd>place here ✓</kbd> sticks it — everyone sees it instantly</li>
-    </ul>
-    <h3>threads</h3>
-    <ul>
-      <li>tap <mark>↩ on any note</mark> to reply — your note <mark>clusters around it</mark>, joined by red thread</li>
-      <li>follow the threads to read a conversation across the board</li>
-    </ul>
-    <h3>etched forever</h3>
-    <ul>
-      <li>every note's fingerprint is <mark>etched onto Solana</mark> — tap the ⛓ on a note to see its transaction</li>
-      <li>once the ⛓ turns solid, that note <mark>provably existed</mark>, for good</li>
-    </ul>
-    <h3>your name</h3>
-    <ul>
-      <li>you start as a random <mark>anonXX</mark> — tap it in the corner to change</li>
-      <li>names are <mark>first come, first served</mark> — no doubles</li>
-    </ul>
-    <h3>rules</h3>
-    <ul>
-      <li class="no"><mark class="warn">no 18+, explicit, gory or hateful images</mark></li>
-      <li class="yes">every upload is <mark>AI-checked</mark> before it posts — blocked pics never reach the board</li>
-      <li class="yes">keep it fun — it's one shared sheet of paper</li>
-    </ul>
-    <div id="ownerEtch"></div>
-    <button id="helpClose">got it</button>
+<div id="etchOv" hidden>
+  <div id="etchCard" class="modal" role="dialog" aria-label="Etch details">
+    <div class="mhead"><h2>Etch record</h2><button class="mx" id="etchClose" aria-label="Close">×</button></div>
+    <div id="etchBody"></div>
   </div>
 </div>
 
-<div id="toast" class="sk"></div>
-<div id="datePill" class="sk"></div>
+<div id="helpOv" hidden>
+  <div id="helpCard" class="modal" role="dialog" aria-label="How it works">
+    <div class="mhead"><h2>How Whiteboard works</h2><button class="mx" id="helpClose" aria-label="Close">×</button></div>
+    <p class="lede">An infinite shared board. Anyone can post a note anywhere, and every note is etched onto Solana so it can be proven to have existed.</p>
 
-<div id="newChip" class="sk" hidden></div>
+    <div class="steps">
+      <div class="step"><span class="num">1</span><b>You post a note</b><span>Text, a drawing or an image. It appears on the board for everyone straight away.</span></div>
+      <div class="step"><span class="num">2</span><b>It gets a fingerprint</b><span>The server hashes the note's content with SHA-256. Change one letter and the fingerprint changes.</span></div>
+      <div class="step"><span class="num">3</span><b>The fingerprint is etched</b><span>It is written to Solana in a memo transaction. The note's badge turns green and links to it.</span></div>
+    </div>
+
+    <div class="memo">
+      <span class="lbl">What goes on-chain</span>
+      <code>whiteboard:v1:&lt;note id&gt;:&lt;sha-256 fingerprint&gt;</code>
+    </div>
+    <div class="stats"><div><b id="statEtched">0</b><span>notes etched</span></div><div><b>~20s</b><span>from post to etch</span></div><div><b>Free</b><span>the board pays the fee</span></div></div>
+
+    <h3>Using the board</h3>
+    <ul>
+      <li>Drag to move around. Pinch, or hold Ctrl and scroll, to zoom.</li>
+      <li>Press <b>New note</b>, then drag it where you want it and press <b>Place here</b>.</li>
+      <li>Press the reply arrow on any note to answer it. Replies gather around the note they answer, joined by a line.</li>
+      <li>Press a note's <b>Etched</b> badge to see its fingerprint and transaction.</li>
+      <li>You start with a random name. Press it in the top bar to change it; each name can only be held by one person.</li>
+    </ul>
+    <h3>Rules</h3>
+    <ul>
+      <li>No explicit, gory or hateful images. Every upload is checked before it can be posted.</li>
+      <li>You can't place a note where it would cover someone else's.</li>
+    </ul>
+    <div id="ownerEtch"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="datePill"></div>
+<div id="newChip" hidden></div>
 
 <script src="app.js"></script>
 </body>

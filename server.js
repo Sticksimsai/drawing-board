@@ -402,6 +402,14 @@ async function etchLoop() {
     }
   } catch (e) { console.error('etch loop failed:', e.message); }
 }
+app.get('/api/notes/:id/etch', async (req, res) => {
+  const { rows } = await pool.query(
+    `select id, name, text_body, strokes, media_id, created_at, etch_status, etch_tx from notes where id = $1`, [req.params.id]);
+  const r = rows[0];
+  if (!r) return res.status(404).json({ error: 'note not found' });
+  const fingerprint = noteFingerprint(r);
+  res.json({ id: r.id, fingerprint, memo: 'whiteboard:v1:' + r.id + ':' + fingerprint, status: r.etch_status, tx: r.etch_tx || null });
+});
 app.get('/api/etch', async (req, res) => {
   const out = { enabled: !!etchWallet };
   try {
@@ -420,6 +428,17 @@ app.get('/api/etch', async (req, res) => {
 async function main() {
   const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   await pool.query(schema);
+  /* one-time board wipe: set CLEAR_BOARD_TOKEN to a new value to clear everything once */
+  const clearTok = process.env.CLEAR_BOARD_TOKEN;
+  if (clearTok) {
+    const done = (await pool.query(`select v from settings where k = 'cleared_token'`)).rows[0];
+    if (!done || done.v !== clearTok) {
+      await pool.query(`truncate notes`);
+      await pool.query(`delete from media`);
+      await pool.query(`insert into settings (k, v) values ('cleared_token', $1) on conflict (k) do update set v = excluded.v`, [clearTok]);
+      console.log('board cleared (token ' + clearTok + ')');
+    }
+  }
   await etchInit();
   setInterval(etchLoop, 20000).unref();
   setTimeout(etchLoop, 8000).unref();

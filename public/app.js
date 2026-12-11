@@ -32,7 +32,7 @@ async function api(path, opts) {
 
 /* ---------- config ---------- */
 let CFG = { moderationEnabled: false, maxCap: { w: 560, h: 680 }, xUrl: 'https://x.com/SolWhiteBoard', owner: false };
-const DEFAULT_PAPER = '#fff3a8';
+const DEFAULT_PAPER = '#f3f2ee';
 
 /* ---------- toast & pill ---------- */
 let toastTO;
@@ -61,17 +61,17 @@ function drawBg(tx, ty) {
   /* faint dot grid so panning has motion feedback */
   const sp = 72 * z;
   if (sp > 13) {
-    bgx.fillStyle = 'rgba(58,63,69,.09)';
+    bgx.fillStyle = 'rgba(255,255,255,.075)';
     let ox = tx % sp; if (ox < 0) ox += sp;
     let oy = ty % sp; if (oy < 0) oy += sp;
     const d = Math.max(1.6, 2 * z);
     for (let x = ox; x < vw; x += sp)
       for (let y = oy; y < vh; y += sp) bgx.fillRect(x, y, d, d);
   }
-  /* red yarn between replies and their parents, conspiracy-board style */
-  bgx.lineWidth = Math.max(1, 1.6 * z);
-  bgx.strokeStyle = 'rgba(214,69,61,.5)';
-  bgx.fillStyle = 'rgba(214,69,61,.75)';
+  /* thread lines between replies and the notes they answer */
+  bgx.lineWidth = Math.max(1, 1.4 * z);
+  bgx.strokeStyle = 'rgba(255,255,255,.4)';
+  bgx.fillStyle = 'rgba(255,255,255,.5)';
   for (const n of noteData.values()) {
     if (!n.parent) continue;
     const p = noteData.get(n.parent);
@@ -113,7 +113,7 @@ const pointers = new Map();
 let panning = false, pinchBase = null;
 vp.addEventListener('pointerdown', e => {
   if (ghostEl && e.target === ghostEl || (ghostEl && ghostEl.contains(e.target))) return;
-  if (e.target.closest && e.target.closest('.note a, .note .del, .note .rbtn, .note .etch, video')) return;
+  if (e.target.closest && e.target.closest('.note a, .note .del, .note .rbtn, .note .etch, #welcome button, video')) return;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   vp.setPointerCapture(e.pointerId);
   if (pointers.size === 1) { panning = true; vp.classList.add('panning'); }
@@ -181,8 +181,8 @@ $('zoomIn').onclick = () => zoomAt(vw / 2, vh / 2, Math.min(ZMAX, cam.z * 1.25))
 $('zoomOut').onclick = () => zoomAt(vw / 2, vh / 2, Math.max(ZMIN, cam.z / 1.25));
 $('goCenter').onclick = () => flyTo(0, 0, 1);
 $('goLatest').onclick = async () => {
-  try { const { note } = await api('/api/latest'); if (note) { addNote(note); flyTo(note.x + note.w / 2, note.y + note.h / 2, 1, note.ts); setTimeout(() => pulse(note.id), 650); } else toast('nothing on the board yet'); }
-  catch { toast('could not find the latest note'); }
+  try { const { note } = await api('/api/latest'); if (note) { addNote(note); flyTo(note.x + note.w / 2, note.y + note.h / 2, 1, note.ts); setTimeout(() => pulse(note.id), 650); } else toast('Nothing on the board yet'); }
+  catch { toast('Could not find the latest note'); }
 };
 
 /* ---------- notes ---------- */
@@ -233,13 +233,9 @@ function buildNote(n) {
   el.className = 'note';
   let h = 2166136261; for (let i = 0; i < n.id.length; i++) h = ((h ^ n.id.charCodeAt(i)) * 16777619) >>> 0;
   const r = m => { h = (h * 1103515245 + 12345) >>> 0; return h % m; };
-  el.style.setProperty('--tilt', (r(9) - 4) + 'deg');
-  el.style.setProperty('--tapetilt', (r(11) - 5) + 'deg');
-  el.style.setProperty('--tapex', (32 + r(37)) + '%');
-  if (r(6) === 0) el.classList.add('pin');   // some notes get a red pin instead of tape
+  el.style.setProperty('--tilt', ((r(5) - 2) * 0.7).toFixed(1) + 'deg');
   el.style.left = n.x + 'px'; el.style.top = n.y + 'px';
   el.style.width = n.w + 'px'; el.style.minHeight = n.h + 'px';
-  if (!n.color) el.style.setProperty('--note-bg', ['#fff3a8', '#ffefa0', '#fff7b6', '#fdf099'][r(4)]);
   if (n.color) {
     el.style.setProperty('--note-bg', n.color);
     const dark = contrastInk(n.color);
@@ -253,7 +249,7 @@ function buildNote(n) {
   meta.append(b, t);
   if (n.id !== 'ghost') {
     const rb = document.createElement('button'); rb.className = 'rbtn'; rb.textContent = '↩';
-    rb.title = 'reply — your note sticks next to this one';
+    rb.title = 'Reply';
     rb.addEventListener('click', ev => { ev.stopPropagation(); openReply(n); });
     meta.append(rb);
   }
@@ -276,8 +272,8 @@ function buildNote(n) {
     }
   }
   if ((n.text || '').trim().toLowerCase() === 'gm') { const s = document.createElement('span'); s.className = 'sun'; s.textContent = '🌞'; el.append(s); }
-  if (n.id !== 'ghost') { el.append(etchStamp(n.etch)); }
-  const del = document.createElement('button'); del.className = 'del'; del.textContent = '✗'; del.title = 'remove (owner)';
+  el.append(etchStamp(n.etch, n.id));
+  const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.title = 'Remove (owner)';
   del.addEventListener('click', async () => { try { await api('/api/notes/' + n.id, { method: 'DELETE' }); } catch (e) { toast(e.message); } });
   el.append(del);
   return el;
@@ -301,8 +297,8 @@ let chipTO = null;
 function announce(n) {
   const chip = $('newChip');
   chip.innerHTML = '';
-  const b = document.createElement('b'); b.textContent = '✏ ' + (n.name || 'anon') + ' stuck a note';
-  const s = document.createElement('small'); s.textContent = 'tap to see it';
+  const b = document.createElement('b'); b.textContent = (n.name || 'anon') + ' posted a note';
+  const s = document.createElement('small'); s.textContent = 'View';
   chip.append(b, s);
   chip.hidden = false;
   chip.onclick = () => {
@@ -314,23 +310,57 @@ function announce(n) {
 }
 function removeNote(id) { const el = noteEls.get(id); if (el) el.remove(); noteEls.delete(id); noteData.delete(id); dirtyBg(); }
 function dirtyBg() { const tx = vw / 2 - cam.x * cam.z, ty = vh / 2 - cam.y * cam.z; drawBg(tx, ty); }
-function etchStamp(tx) {
-  const s = document.createElement('span'); s.className = 'etch';
-  if (tx) {
-    const a = document.createElement('a');
-    a.href = 'https://solscan.io/tx/' + encodeURIComponent(tx);
-    a.target = '_blank'; a.rel = 'noopener'; a.textContent = '⛓';
-    a.title = 'etched on Solana — view the transaction';
-    s.append(a);
-  } else { s.classList.add('wait'); s.textContent = '⛓'; s.title = 'etching to Solana…'; }
+function etchStamp(tx, id) {
+  const s = document.createElement('button'); s.className = 'etch'; s.type = 'button';
+  const dot = document.createElement('i');
+  const lab = document.createElement('span');
+  if (tx) { lab.textContent = 'Etched'; s.title = 'Etched on Solana. Press for the record.'; }
+  else { s.classList.add('wait'); lab.textContent = 'Etching'; s.title = 'Waiting to be etched on Solana'; }
+  s.append(dot, lab);
+  s.addEventListener('click', ev => { ev.stopPropagation(); if (id && id !== 'ghost') openEtch(id); });
   return s;
 }
 function setEtched(id, tx) {
   const n = noteData.get(id); if (n) n.etch = tx;
   const el = noteEls.get(id); if (!el) return;
-  const old = el.querySelector('.etch'); if (old) old.remove();
-  el.append(etchStamp(tx));
+  const old = el.querySelector('.etch');
+  const fresh = etchStamp(tx, id);
+  if (old) old.replaceWith(fresh); else el.append(fresh);
 }
+/* etch record modal */
+function erow(label, value, plain) {
+  const d = document.createElement('div'); d.className = 'erow';
+  const l = document.createElement('span'); l.className = 'lbl'; l.textContent = label;
+  const c = document.createElement('code'); if (plain) c.className = 'plain'; c.textContent = value;
+  d.append(l, c); return d;
+}
+async function openEtch(id) {
+  const body = $('etchBody'); body.innerHTML = '';
+  $('etchOv').hidden = false;
+  try {
+    const e = await api('/api/notes/' + encodeURIComponent(id) + '/etch');
+    const st = document.createElement('div'); st.className = 'estate' + (e.tx ? '' : ' wait');
+    const dot = document.createElement('i'); dot.className = 'dot';
+    const tx = document.createElement('span');
+    tx.textContent = e.tx ? 'Etched on Solana' : 'Waiting to be etched (usually under a minute)';
+    st.append(dot, tx); body.append(st);
+    body.append(erow('Note', e.id, true));
+    body.append(erow('Fingerprint (SHA-256 of the note)', e.fingerprint));
+    body.append(erow('Memo written on-chain', e.memo));
+    if (e.tx) {
+      body.append(erow('Transaction', e.tx, true));
+      const a = document.createElement('a'); a.className = 'elink';
+      a.href = 'https://solscan.io/tx/' + encodeURIComponent(e.tx); a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = 'View on Solscan';
+      body.append(a);
+    }
+  } catch (err) {
+    const p = document.createElement('p'); p.className = 'lede'; p.textContent = 'Could not load the etch record. Try again in a moment.';
+    body.append(p);
+  }
+}
+$('etchClose').onclick = () => { $('etchOv').hidden = true; };
+$('etchOv').addEventListener('click', e => { if (e.target === $('etchOv')) $('etchOv').hidden = true; });
 function pulse(id) { const el = noteEls.get(id); if (el) { el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); } }
 
 /* viewport fetch */
@@ -362,7 +392,7 @@ function startStream() {
       } catch {}
     });
     es.addEventListener('note-deleted', e => { try { removeNote(JSON.parse(e.data).id); } catch {} });
-    es.addEventListener('note-etched', e => { try { const d = JSON.parse(e.data); setEtched(d.id, d.tx); } catch {} });
+    es.addEventListener('note-etched', e => { try { const d = JSON.parse(e.data); setEtched(d.id, d.tx); setEtchCount(etchCount + 1); } catch {} });
     es.addEventListener('board-cleared', () => { for (const id of [...noteEls.keys()]) removeNote(id); });
     es.onerror = () => { es.close(); setTimeout(startStream, 5000); };
   } catch {}
@@ -371,7 +401,7 @@ function startStream() {
 /* ---------- username ---------- */
 let myName = '';
 const whoName = $('whoName'), whoEdit = $('whoEdit'), whoInput = $('whoInput');
-function showName() { whoName.textContent = '✏ ' + (myName || 'anon…'); $('cName').textContent = CFG.owner ? 'Whiteboard' : (myName || 'anon'); }
+function showName() { whoName.textContent = myName || 'anon'; $('cName').textContent = CFG.owner ? 'Whiteboard' : (myName || 'anon'); }
 async function initName() {
   try { const s = localStorage.getItem('db_name'); if (s) { myName = s; showName(); } } catch {}
   try {
@@ -388,7 +418,7 @@ async function saveName() {
   try {
     const { name } = await api('/api/name/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: want }) });
     myName = name; try { localStorage.setItem('db_name', name); } catch {}
-    showName(); toast('you are now ' + name);
+    showName(); toast('Your name is now ' + name);
   } catch (e) { toast(e.message); }
 }
 $('whoSave').onclick = saveName;
@@ -401,7 +431,7 @@ let cStrokes = [], cur = null, drawing = false, lastPt = null;
 let mediaToken = null, mediaKind = null, mediaUrl = null;
 let paperColor = DEFAULT_PAPER;
 let noteW = 280;
-const TOOLCOL = { pencil: '#6b6f76', pen: '#1a2fae', hi: '#ffe566' };
+const TOOLCOL = { pencil: '#55555c', pen: '#1b3fe0', hi: '#ffe14d' };
 const TOOLW = { pencil: 2.2, pen: 3.2, hi: 14 };
 let tool = 'pencil';
 
@@ -478,8 +508,8 @@ document.querySelectorAll('#cTools .tool[data-tool]').forEach(b => {
 swatch.style.background = TOOLCOL.pencil;
 const cpick = $('cpick'), cpWheel = $('cpWheel'), cpLight = $('cpLight'), cpPrev = $('cpPrev'), cpHexEl = $('cpHex');
 let cpH = 210, cpS = .05, cpL = .44, cpMode = 'ink';
-const PRESETS = ['#23262b','#6b6f76','#d6453d','#e8762c','#e3b505','#3f9d42','#1fa29a','#1a2fae','#6b3fd4','#c2379b','#e86f9e','#7a4a21','#8a9aa8','#0e7490'];
-const PAPERS = ['#fff3a8','#ffd9e8','#d7ecff','#d9f7d4','#ffe2c4','#eadcff','#f4f1ea'];
+const PRESETS = ['#111113','#55555c','#e5484d','#f76b15','#e3b505','#30a46c','#12a594','#1b3fe0','#6e56cf','#d6409f','#e86f9e','#7a4a21','#8b8b93','#0e7490'];
+const PAPERS = ['#f3f2ee','#ffe98f','#ffd0dc','#cfe6ff','#d3f5d0','#e4d8ff','#1b1b1e'];
 function hslToHex(h, s, l) {
   const a = s * Math.min(l, 1 - l);
   const f = n => { const k = (n + h / 30) % 12; const v = l - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1))); return Math.round(v * 255).toString(16).padStart(2, '0'); };
@@ -571,19 +601,19 @@ $('upBtn').addEventListener('click', () => { if (!checking) fileIn.click(); });
 fileIn.addEventListener('change', async () => {
   const f = fileIn.files && fileIn.files[0]; fileIn.value = '';
   if (!f) return;
-  checking = true; $('upBtn').disabled = true; toast(f.type.startsWith('video') ? 'uploading video…' : 'checking the image…');
+  checking = true; $('upBtn').disabled = true; toast(f.type.startsWith('video') ? 'Uploading video…' : 'Checking the image…');
   try {
     const fd = new FormData(); fd.append('file', f);
     const r = await fetch('/api/upload', { method: 'POST', headers: hdrs(), body: fd });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { toast(j.error || 'upload failed'); return; }
+    if (!r.ok) { toast(j.error || 'Upload failed'); return; }
     mediaToken = j.token; mediaKind = f.type.startsWith('video') ? 'video' : 'image';
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
     mediaUrl = URL.createObjectURL(f);
     if (mediaKind === 'video') { cVid.src = mediaUrl; cVid.style.display = 'block'; cImg.style.display = 'none'; cVid.play().catch(() => {}); }
     else { cImg.src = mediaUrl; cImg.style.display = 'block'; cVid.style.display = 'none'; }
-    toast('attached ✓'); updatePost();
-  } catch { toast('upload failed — try again'); }
+    toast('Image attached'); updatePost();
+  } catch { toast('Upload failed. Try again.'); }
   finally { checking = false; $('upBtn').disabled = false; }
 });
 
@@ -599,9 +629,9 @@ function openComposer() {
   cImg.style.display = 'none'; cVid.style.display = 'none'; cImg.removeAttribute('src'); cVid.removeAttribute('src');
   paperColor = DEFAULT_PAPER; composer.style.setProperty('--c-bg', DEFAULT_PAPER);
   noteW = replyTo ? 250 : 280; composer.style.width = noteW + 'px';
-  composer.querySelector('.meta small').textContent = replyTo
-    ? ('↳ replying to ' + replyTo.name) : 'new note · drag ↘ to resize';
-  cText.placeholder = replyTo ? ('say something to ' + replyTo.name + '…') : 'write something…';
+  composer.querySelector('.meta small').textContent = replyTo ? ('Replying to ' + replyTo.name) : 'New note';
+  cText.placeholder = replyTo ? ('Reply to ' + replyTo.name + '…') : 'Write something…';
+  cPost.textContent = replyTo ? 'Post reply' : 'Place on board';
   showName();
   requestAnimationFrame(setupCCanvas);
 }
@@ -639,7 +669,7 @@ cPost.onclick = async () => {
       addNote(note, 'land');
       flyTo(note.x + note.w / 2, note.y + note.h / 2, Math.max(cam.z, 0.9), note.ts);
       setTimeout(() => pulse(note.id), 680);
-      toast('stuck next to the thread ✓');
+      toast('Reply posted');
     } catch (e) { toast(e.message); }
     finally { cPost.disabled = false; updatePost(); }
     return;
@@ -665,7 +695,7 @@ function startGhost() {
   ghostEl.style.left = ghostPos.x + 'px'; ghostEl.style.top = ghostPos.y + 'px';
   world.append(ghostEl);
   $('placeBar').classList.add('on');
-  toast('drag your note into place, then “place here ✓”');
+  toast('Drag the note where you want it, then press Place here');
   let drag = null;
   ghostEl.addEventListener('pointerdown', e => {
     e.stopPropagation(); ghostEl.setPointerCapture(e.pointerId);
@@ -700,7 +730,7 @@ $('placeOk').onclick = async () => {
       const r = el.getBoundingClientRect();
       setTimeout(() => confetti(r.left + r.width / 2, r.top + 10), 350);
     }
-    toast('stuck ✓');
+    toast('Note posted');
   } catch (e) {
     if (e.status === 409) { ghostEl.classList.add('bad'); setTimeout(() => ghostEl && ghostEl.classList.remove('bad'), 900); toast(e.message); }
     else toast(e.message);
@@ -753,24 +783,28 @@ searchIn.addEventListener('keydown', e => {
 document.addEventListener('click', e => { if (!e.target.closest('#searchWrap')) searchDrop.classList.remove('on'); });
 
 /* ---------- help ---------- */
-$('helpBtn').onclick = async () => {
+let etchCount = 0;
+function setEtchCount(n) { etchCount = n; $('etchCount').textContent = String(n); $('statEtched').textContent = String(n); }
+async function openHelp() {
   $('helpOv').hidden = false;
-  if (CFG.owner) {
-    try {
-      const et = await api('/api/etch');
-      const el = $('ownerEtch');
-      el.style.cssText = 'margin-top:10px;font-family:var(--font-mono);font-size:10px;color:#6b5d00;word-break:break-all;border-top:1.5px dashed rgba(90,77,0,.35);padding-top:8px';
-      el.textContent = 'owner · etch wallet: ' + (et.address || 'n/a') +
-        ' · balance: ' + (et.balanceSol == null ? '?' : et.balanceSol.toFixed(4)) + ' SOL · etched: ' + et.etched +
-        ' — send a little SOL to that address to power etching (~0.000005 per note)';
-    } catch {}
-  }
-};
+  try {
+    const et = await api('/api/etch');
+    setEtchCount(et.etched || 0);
+    if (CFG.owner) {
+      $('ownerEtch').textContent = 'Owner · fee wallet ' + (et.address || 'n/a') +
+        ' · balance ' + (et.balanceSol == null ? 'unknown' : et.balanceSol.toFixed(5) + ' SOL') +
+        ' · each etch costs about 0.000005 SOL';
+    }
+  } catch {}
+}
+$('helpBtn').onclick = openHelp;
+$('etchPill').onclick = openHelp;
 $('helpClose').onclick = () => { $('helpOv').hidden = true; };
 $('helpOv').addEventListener('click', e => { if (e.target === $('helpOv')) $('helpOv').hidden = true; });
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (!$('helpOv').hidden) $('helpOv').hidden = true;
+    if (!$('etchOv').hidden) $('etchOv').hidden = true;
+    else if (!$('helpOv').hidden) $('helpOv').hidden = true;
     else if (ghostEl) { endGhost(); overlay.hidden = false; requestAnimationFrame(setupCCanvas); }
   }
 });
@@ -780,7 +814,7 @@ function confetti(x, y) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   for (let i = 0; i < 10; i++) {
     const s = document.createElement('span');
-    s.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:7px;height:7px;z-index:60;pointer-events:none;background:${['#d6453d','#ffe566','#1a2fae','#3f9d42'][i % 4]};transform:rotate(${i * 36}deg)`;
+    s.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:7px;height:7px;z-index:60;pointer-events:none;background:${['#46e6a0','#ffffff','#8e8e97','#ffe98f'][i % 4]};transform:rotate(${i * 36}deg)`;
     document.body.append(s);
     const dx = (Math.random() - .5) * 140, dy = -Math.random() * 110 - 20;
     s.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${dx}px,${dy + 160}px) rotate(300deg)`, opacity: 0 }], { duration: 800, easing: 'ease-out' }).onfinish = () => s.remove();
@@ -794,7 +828,7 @@ function farCheck() {
     const el = document.createElement('article');
     el.className = 'note';
     el.style.cssText = `left:${cam.x - 110}px;top:${cam.y - 60}px;width:220px;--tilt:-2deg`;
-    el.innerHTML = '<div class="meta"><b>the janitor</b><time>∞</time></div><p>you’re a long way from the board, traveller. — j</p>';
+    el.innerHTML = '<div class="meta"><b>the janitor</b><time>∞</time></div><p>You are a long way from the board, traveller.</p>';
     world.append(el);
   }
 }
@@ -804,7 +838,7 @@ async function boot() {
   resize();
   try { CFG = Object.assign(CFG, await api('/api/config')); } catch {}
   $('xLink').href = CFG.xUrl;
-  if (CFG.owner) { document.body.classList.add('owner'); whoName.classList.add('owner'); myName = 'Whiteboard'; showName(); toast('owner mode — everything is free for you'); }
+  if (CFG.owner) { document.body.classList.add('owner'); whoName.classList.add('owner'); myName = 'Whiteboard'; showName(); toast('Owner mode is on'); }
   if (CFG.owner) { fileIn.setAttribute('accept', 'image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm'); }
   if (!CFG.owner) initName(); else { try { localStorage.setItem('db_name', 'Whiteboard'); } catch {} }
   await fetchView();
@@ -812,11 +846,17 @@ async function boot() {
   if (boardEmpty) { try { boardEmpty = !(await api('/api/latest')).note; } catch {} }
   if (boardEmpty && !$('welcome')) {
     const wel = document.createElement('div'); wel.id = 'welcome';
-    wel.style.left = '-180px'; wel.style.top = '-120px';
-    wel.innerHTML = '<div class="big">a whole blank page,<br>all yours…</div><span class="arrow">↘</span>' +
-      '<div style="font-family:var(--font-hand);font-size:14px;margin-top:2px">hit “+ stick a note”</div>';
+    const ww = vw < 760 ? 320 : 560;
+    wel.style.left = (-ww / 2) + 'px'; wel.style.top = '-190px';
+    wel.innerHTML = '<div class="eyebrow"><img src="logo.jpg" alt="">Whiteboard</div>' +
+      '<h2>Post it. It\u2019s etched forever.</h2>' +
+      '<p>An infinite board anyone can write on. Every note is fingerprinted and written to Solana.</p>' +
+      '<div class="row"><button class="pri" id="welNew">New note</button><button class="sec" id="welHow">How it works</button></div>';
     world.append(wel);
+    $('welNew').onclick = () => $('add').click();
+    $('welHow').onclick = openHelp;
   }
+  try { setEtchCount((await api('/api/etch')).etched || 0); } catch {}
   startStream();
 }
 boot();
