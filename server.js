@@ -229,6 +229,24 @@ app.post('/api/notes', async (req, res) => {
   }
 });
 
+/* visitors can flag a post; three flags from different devices remove it */
+app.post('/api/notes/:id/report', async (req, res) => {
+  const dev = device(req);
+  if (!dev) return res.status(400).json({ error: 'missing device id' });
+  if (limited('r:' + dev, 5, 30)) return res.status(429).json({ error: 'Too many reports. Wait a moment.' });
+  const { rows } = await pool.query(
+    `update notes set reports = case when reports @> to_jsonb($2::text) then reports else reports || to_jsonb($2::text) end
+     where id = $1 and not pinned returning jsonb_array_length(reports) as n, media_id`, [req.params.id, dev]);
+  if (!rows[0]) return res.status(404).json({ error: 'post not found' });
+  if (rows[0].n >= 3) {
+    await pool.query(`delete from notes where id = $1`, [req.params.id]);
+    if (rows[0].media_id) await pool.query(`delete from media where id = $1`, [rows[0].media_id]);
+    broadcast('note-deleted', { id: req.params.id });
+    console.log('post removed after reports:', req.params.id);
+  }
+  res.json({ ok: true });
+});
+
 app.delete('/api/notes/:id', async (req, res) => {
   if (!isOwner(req)) return res.status(403).json({ error: 'owner only' });
   const { rows } = await pool.query(`delete from notes where id = $1 returning media_id`, [req.params.id]);
@@ -268,6 +286,15 @@ async function moderateImage(buf, mime) {
   return verdict;
 }
 
+function looksLikeImage(buf, mime) {
+  if (!buf || buf.length < 12) return false;
+  const h = buf.subarray(0, 12);
+  if (mime === 'image/png') return h[0] === 0x89 && h[1] === 0x50 && h[2] === 0x4e && h[3] === 0x47;
+  if (mime === 'image/jpeg') return h[0] === 0xff && h[1] === 0xd8 && h[2] === 0xff;
+  if (mime === 'image/gif') return h.toString('latin1', 0, 3) === 'GIF';
+  if (mime === 'image/webp') return h.toString('latin1', 0, 4) === 'RIFF' && h.toString('latin1', 8, 12) === 'WEBP';
+  return false;
+}
 app.post('/api/upload', upload.single('file'), async (req, res) => {
   try {
     const dev = device(req);
@@ -281,18 +308,20 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
       if (!owner) return res.status(403).json({ error: 'video is owner-only' });
       if (req.file.size > 30 * 1024 * 1024) return res.status(400).json({ error: 'video over 30MB' });
     } else if (isImage) {
-      if (req.file.size > 8 * 1024 * 1024) return res.status(400).json({ error: 'image over 8MB' });
-      if (limited('u:' + dev, 3, 40)) return res.status(429).json({ error: 'too many uploads — wait a moment' });
-    } else return res.status(400).json({ error: 'png, jpg, gif, webp (or owner mp4/webm) only' });
+      if (req.file.size > 12 * 1024 * 1024) return res.status(400).json({ error: 'Image is over 12MB' });
+      if (!looksLikeImage(req.file.buffer, mime)) return res.status(400).json({ error: 'That file is not a valid image' });
+      if (limited('u:' + dev, 4, 60)) return res.status(429).json({ error: 'Too many uploads. Wait a moment.' });
+    } else return res.status(400).json({ error: 'PNG, JPG, GIF or WebP only' });
 
-    let approved = false, reason = '';
-    if (isVideo) approved = true;                       // owner-only, trusted
-    else if (!moderationEnabled) return res.status(503).json({ error: 'image checks are offline — uploads are disabled for now' });
-    else {
-      const verdict = await moderateImage(req.file.buffer, mime === 'image/gif' ? 'image/gif' : mime);
-      approved = verdict.allowed === true;
-      reason = String(verdict.reason || '').slice(0, 120);
-      if (!approved) return res.status(422).json({ error: 'blocked: ' + (reason || 'not suitable for the board') });
+    /* The AI check runs when ANTHROPIC_API_KEY is set. Without a key, images are accepted unchecked. */
+    let approved = true, reason = '';
+    if (isImage && moderationEnabled) {
+      try {
+        const verdict = await moderateImage(req.file.buffer, mime);
+        approved = verdict.allowed === true;
+        reason = String(verdict.reason || '').slice(0, 120);
+      } catch (e) { console.error('moderation failed, accepting upload:', e.message); }
+      if (!approved) return res.status(422).json({ error: 'Blocked: ' + (reason || 'not suitable for the board') });
     }
 
     const id = uid('m');
@@ -606,6 +635,6 @@ async function main() {
   setTimeout(etchLoop, 8000).unref();
   await npcInit();
   app.listen(PORT, () => console.log('Whiteboard on :' + PORT,
-    '| moderation:', moderationEnabled ? 'on' : 'off (uploads disabled)'));
+    '| image check:', moderationEnabled ? 'on' : 'off (uploads accepted unchecked)'));
 }
 main().catch(e => { console.error('boot failed:', e); process.exit(1); });

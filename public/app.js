@@ -256,6 +256,16 @@ function buildNote(n) {
   meta.append(b, t, no);
   if (n.id !== 'ghost') {
     no.addEventListener('click', ev => { ev.stopPropagation(); openReply(n); });
+    const fl = document.createElement('button'); fl.className = 'rbtn flag'; fl.textContent = '⚑'; fl.title = 'Report this post';
+    let armed = 0;
+    fl.addEventListener('click', async ev => {
+      ev.stopPropagation();
+      if (Date.now() - armed > 4000) { armed = Date.now(); toast('Press the flag again to report this post'); return; }
+      armed = 0;
+      try { await api('/api/notes/' + n.id + '/report', { method: 'POST' }); toast('Reported. Thank you.'); fl.disabled = true; }
+      catch (e) { toast(e.message); }
+    });
+    meta.append(fl);
     const rb = document.createElement('button'); rb.className = 'rbtn'; rb.textContent = '▶';
     rb.title = 'Reply';
     rb.addEventListener('click', ev => { ev.stopPropagation(); openReply(n); });
@@ -630,10 +640,12 @@ $('cpDone').addEventListener('click', () => { cpick.hidden = true; });
 const fileIn = $('fileIn');
 let checking = false;
 $('upBtn').addEventListener('click', () => { if (!checking) fileIn.click(); });
-fileIn.addEventListener('change', async () => {
-  const f = fileIn.files && fileIn.files[0]; fileIn.value = '';
-  if (!f) return;
-  checking = true; $('upBtn').disabled = true; toast(f.type.startsWith('video') ? 'Uploading video…' : 'Checking the image…');
+fileIn.addEventListener('change', () => { const f = fileIn.files && fileIn.files[0]; fileIn.value = ''; if (f) attachFile(f); });
+async function attachFile(f) {
+  if (checking) return;
+  const okType = /^image\/(png|jpeg|gif|webp)$/.test(f.type) || (CFG.owner && /^video\/(mp4|webm)$/.test(f.type));
+  if (!okType) { toast('PNG, JPG, GIF or WebP only'); return; }
+  checking = true; $('upBtn').disabled = true; toast(f.type.startsWith('video') ? 'Uploading video…' : 'Uploading…');
   try {
     const fd = new FormData(); fd.append('file', f);
     const r = await fetch('/api/upload', { method: 'POST', headers: hdrs(), body: fd });
@@ -647,6 +659,29 @@ fileIn.addEventListener('change', async () => {
     toast('Image attached'); updatePost();
   } catch { toast('Upload failed. Try again.'); }
   finally { checking = false; $('upBtn').disabled = false; }
+}
+/* drag and drop, or paste, an image or GIF anywhere to start a post with it */
+const dropHint = $('dropHint');
+let dragDepth = 0;
+const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; dropHint.hidden = false; });
+addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+addEventListener('dragleave', e => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) dropHint.hidden = true; });
+addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; dropHint.hidden = true;
+  const f = [...e.dataTransfer.files].find(x => /^(image|video)\//.test(x.type));
+  if (!f) { toast('Drop an image or GIF'); return; }
+  if (ghostEl) { toast('Place or cancel the current note first'); return; }
+  if (overlay.hidden) { replyTo = null; openComposer(); }
+  attachFile(f);
+});
+addEventListener('paste', e => {
+  const f = [...((e.clipboardData && e.clipboardData.files) || [])].find(x => /^image\//.test(x.type));
+  if (!f || ghostEl) return;
+  e.preventDefault();
+  if (overlay.hidden) { replyTo = null; openComposer(); }
+  attachFile(f);
 });
 
 function updatePost() { cPost.disabled = !(cText.value.trim() || cStrokes.length || mediaToken); }

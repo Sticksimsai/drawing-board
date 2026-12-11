@@ -87,7 +87,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="11" width="10" height="7" rx="2" transform="rotate(-20 9 14)"/><path d="M12 19h8"/></svg></button>
       </div>
       <button id="swatch" class="on" aria-label="Ink colour" title="Ink colour"></button>
-      <button class="tbtn" id="upBtn" title="Attach an image or GIF">
+      <button class="tbtn" id="upBtn" title="Attach an image or GIF (or drag one onto the board)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>
         Add image</button>
       <input type="file" id="fileIn" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
@@ -165,7 +165,8 @@
     </ul>
     <h3>Rules</h3>
     <ul>
-      <li>No explicit, gory or hateful images. Every upload is checked before it can be posted.</li>
+      <li>No explicit, gory or hateful images. Press the flag on a post to report it; reported posts are removed.</li>
+      <li>Drag an image or GIF onto the board, or paste one, to start a post with it.</li>
       <li>You can't place a note where it would cover someone else's.</li>
     </ul>
     <div id="ownerEtch"></div>
@@ -173,6 +174,7 @@
   </div>
 </div>
 
+<div id="dropHint" hidden><div>Drop an image or GIF to post it</div></div>
 <div id="toast"></div>
 <div id="datePill"></div>
 <div id="newChip" hidden></div>

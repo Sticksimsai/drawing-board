@@ -24,6 +24,7 @@ alter table notes add column if not exists npc boolean not null default false;
 alter table notes add column if not exists media_url text;
 alter table notes add column if not exists no bigserial;
 alter table notes add column if not exists parent_no bigint;
+alter table notes add column if not exists reports jsonb not null default '[]';
 create table if not exists settings (
   k text primary key,
   v text not null

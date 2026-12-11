@@ -350,3 +350,14 @@ body.flipped #vp,body.flipped #bg{transform:rotate(180deg)}
   #cActs button{flex:1}
   #cpick{left:16px}
 }
+
+/* ============ drop target, report flag ============ */
+#dropHint{position:fixed;inset:0;z-index:60;pointer-events:none;display:grid;place-items:center;background:rgba(10,10,11,.72)}
+#dropHint div{padding:26px 34px;border-radius:20px;border:2px dashed var(--accent);background:var(--panel);
+  font-size:18px;font-weight:700;letter-spacing:-.01em}
+.note .meta .rbtn.flag{margin-left:auto;font-size:11px;opacity:0}
+.note .meta .rbtn.flag + .rbtn{margin-left:6px}
+.note:hover .meta .rbtn.flag{opacity:.55}
+.note .meta .rbtn.flag:hover{opacity:1}
+.note .meta .rbtn.flag:disabled{opacity:.25;cursor:default}
+@media (hover:none){.note .meta .rbtn.flag{opacity:.45}}
