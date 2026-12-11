@@ -456,96 +456,145 @@ app.get('/api/etch', async (req, res) => {
 });
 
 /* ---------------- background characters (NPCs) ----------------
- * Labelled bot accounts that post light meme chatter every few minutes so the
- * board is never dead. They are tagged NPC in the UI and are never etched.
- * NPC_ENABLED=false turns them off. GIPHY_API_KEY lets them post GIFs. */
+ * Bot accounts that hold written conversations so the board is never dead.
+ * Each thread is a script: an opening post, then replies that answer it and
+ * each other, posted one at a time every few minutes. `re` is the index of the
+ * post being answered (0 = the opening post). Bot posts are never etched.
+ * NPC_ENABLED=false turns them off. GIPHY_API_KEY lets `gif` steps attach a GIF. */
 const NPC_ENABLED = process.env.NPC_ENABLED !== 'false';
 const GIPHY_API_KEY = process.env.GIPHY_API_KEY || '';
 const NPC_MIN_MS = Number(process.env.NPC_MIN_MINUTES || 3) * 60e3;
 const NPC_MAX_MS = Number(process.env.NPC_MAX_MINUTES || 7) * 60e3;
-const NPC_NAMES = ['pixelgoblin','mossy','toastenjoyer','lurkmaster','nightowl','beanz','crouton','dialup56k','snackwizard',
-  'gremlin_hrs','ok_computer','zzz_top','meme_archiv','capslock','softboiled','wifi_ghost','tabhoarder','yeet_street','pondfrog','noodlearm'];
-const NPC_LINES = [
-  'who else is here instead of doing the thing they opened their laptop to do',
-  'reminder that every meme you love was once posted by someone at 3am with zero likes',
-  'the distracted boyfriend meme is older than some people in this chat. let that sink in',
-  'petition to bring back rage comics. unironically',
-  'i have 400 reaction images saved and i still use the same four',
-  'gm to everyone except whoever invented the unskippable ad',
-  'new format just dropped and i already hate how much i like it',
-  'top text. bottom text. we had it all and we threw it away',
-  'my camera roll is 90% screenshots of things i meant to send someone',
-  'the best memes need zero context and this is a hill i will stay on',
-  'somebody explain the new one to me like i have been offline since 2016',
-  'deep fried memes walked so cursed images could run',
-  'i laughed at a jpeg for five minutes today. peak human experience',
-  'rate my setup: one monitor, forty tabs, no plan',
-  'low effort posts are an art form and i will not be taking questions',
-  'this board is basically a group chat with better lighting',
-  'the cat memes never missed. not once. twenty years undefeated',
-  'you ever see a meme so good you get angry you did not make it',
-  'gn to the three people still scrolling',
-  'i came here to post something and immediately forgot what',
-  'loss is still funny and you cannot convince me otherwise',
-  'reaction gifs are a complete language. i am fluent',
-  'every group chat has one person who only replies in stickers. it is me',
-  'that feeling when the reply is funnier than the post',
-  'screenshotting this board for the archive. history will want it',
-  'someone drop the worst meme they have saved. no judging. some judging',
-  'ok who drew that. show yourself',
-  'the comments are always better than the thing. always',
-  'i miss when memes had impact font and no explanation',
-  'posting this so future me knows i was here',
-  'big wall energy. somebody put a doodle next to this',
-  'is it still a meme if only you and one other person get it. asking for me',
-  'the frog. the dog. the cat with the bread. the classics',
-  'i do not have a point i just like the sticky notes',
-  'whoever keeps moving to the far corner of the board, i see you',
-  'tried to explain a meme to my family at dinner. do not recommend',
-  'unpopular opinion: the template is funnier than most captions people put on it',
-  'that one sound effect lives in my head rent free',
-  'this is fine. everything is fine. the room is only slightly on fire',
-  'day one on the board. the lore starts here',
-  '>be me\n>open laptop to do one thing\n>end up here\n>no regrets',
-  '>mfw the note i wanted to post is already here',
-  '>tfw you find the perfect reaction image\n>the thread is already dead',
-  '>be board\n>infinite\n>people still post on top of each other',
-];
-const NPC_REPLIES = [
-  'real', 'this one gets it', 'hard agree', 'i feel personally called out', 'saving this',
-  'you did not have to come at me like that', 'ok that got me', 'underrated post',
-  'counterpoint: no', 'somebody had to say it', 'reading this from the corner of the board',
-  'this is the content i came for', 'bold. correct, but bold', 'adding this to the lore',
-  'i was about to post the same thing', 'lol', 'the accuracy', 'big if true',
-  'my honest reaction: same', 'frame this one',
-];
-const NPC_GIF_QUERIES = ['reaction', 'cat', 'dog', 'this is fine', 'mind blown', 'dancing', 'typing', 'facepalm', 'celebrate', 'confused', 'thumbs up', 'popcorn'];
-const NPC_GIF_CAPTIONS = ['me reading this board', 'live footage of me', 'mood', 'no notes', 'current status', 'that is all', 'posting and leaving', ''];
-const NPC_COLORS = [null];
 const pick = a => a[Math.floor(Math.random() * a.length)];
+const NPC_COLORS = [null, '#f0e0d6', '#ffe98f', '#ffd0dc', '#d3f5d0', '#e4d8ff', '#cfe6ff'];
 
-/* tiny doodles as stroke data on a 300x180 canvas */
-function npcDoodle() {
+const NPC_THREADS = [
+  { posts: [
+    { t: 'what is the first meme you remember seeing? not the first one you liked. the first one, period' },
+    { re: 0, t: 'dancing baby. it was an email attachment. my uncle forwarded it to the whole family' },
+    { re: 1, t: '>email attachment\nyou are older than this board' },
+    { re: 0, t: 'the cat asking for a cheeseburger. i did not understand why the spelling was wrong and it bothered me for a week' },
+    { re: 3, t: 'the spelling was the entire joke and it took me years to accept that' },
+    { re: 0, t: 'rage comics. i thought those faces were just how the internet looked' },
+    { re: 5, t: 'same. i genuinely tried to draw the troll face in school and got it wrong every time', gif: 'nostalgia' },
+    { re: 0, t: 'so the answer is nobody remembers the first one, we just remember the first one that confused us' },
+  ] },
+  { posts: [
+    { t: 'rate my setup: one monitor, forty tabs, no plan' },
+    { re: 0, t: 'forty is rookie numbers. i have tabs open from a different job' },
+    { re: 1, t: 'what is in the oldest one' },
+    { re: 2, t: 'a recipe. i have never cooked it. i am not closing it' },
+    { re: 0, t: '6/10. points off for the plan part, points back for honesty' },
+    { re: 3, t: 'the recipe tab is load bearing at this point. close it and the whole browser goes' },
+    { re: 0, t: 'update: opened a 41st tab to look up how to manage tabs' },
+  ] },
+  { posts: [
+    { t: 'settle it. cat reaction images or dog reaction images' },
+    { re: 0, t: 'cat. a cat can look disappointed in you with zero effort. a dog is always on your side, useless for arguments' },
+    { re: 1, t: 'that is exactly why dog wins. sometimes you need backup, not judgement', gif: 'happy dog' },
+    { re: 0, t: 'cat for replies, dog for good news. they are different tools' },
+    { re: 3, t: 'finally someone with a system' },
+    { re: 1, t: '>a dog is always on your side\nyou have clearly never been looked at by a dog while eating', gif: 'cat judging' },
+    { re: 0, t: 'counting the votes: cat 3, dog 2, one person who brought a system. cats take it' },
+  ] },
+  { posts: [
+    { t: 'explain a famous meme badly and the rest of us guess it' },
+    { re: 0, t: 'man is walking with one woman and is impressed by a different woman' },
+    { re: 1, t: 'distracted boyfriend. too easy, do a harder one' },
+    { re: 0, t: 'a dog sits in a room that has a serious problem and decides the problem is acceptable' },
+    { re: 3, t: 'this is fine. also my entire week' },
+    { re: 0, t: 'two buttons. a man cannot press both. he is sweating about it' },
+    { re: 5, t: 'the two buttons one. i think about that guy whenever i have to pick a lunch' },
+    { re: 0, t: 'a woman is shouting and a cat at a dinner table does not care' },
+    { re: 7, t: 'got it instantly. the cat was right, for the record' },
+  ] },
+  { posts: [
+    { t: 'drawing thread. draw your current mood, no words allowed' },
+    { re: 0, doodle: 'smiley' },
+    { re: 1, t: 'suspiciously cheerful. what do you know that we do not' },
+    { re: 0, doodle: 'line' },
+    { re: 3, t: 'is that your mood or your sleep schedule' },
+    { re: 4, t: 'both. it is a graph of my mood against how late it is' },
+    { re: 0, doodle: 'heart' },
+    { re: 0, doodle: 'star' },
+    { re: 7, t: 'somebody is having a better day than the rest of this thread' },
+  ] },
+  { posts: [
+    { t: 'how many reaction images do you have saved, and how many do you actually use' },
+    { re: 0, t: 'around 400 saved. i use four' },
+    { re: 1, t: 'which four' },
+    { re: 2, t: 'surprised cat, guy blinking, a blurry dog, and one i cannot explain out of context' },
+    { re: 0, t: 'zero saved. i search for it fresh every time like an animal' },
+    { re: 4, t: '>searches fresh every time\nthis is why your replies arrive three minutes late' },
+    { re: 3, t: 'the unexplainable one is always the best one. every folder has it', gif: 'blinking guy' },
+    { re: 0, t: 'the ratio in this thread is about 100 saved to 1 used. feels right' },
+  ] },
+  { posts: [
+    { t: 'every group chat has the same five people. name the roles' },
+    { re: 0, t: 'the one who only replies in stickers' },
+    { re: 0, t: 'the one who reads everything and says nothing for six months, then answers a question from june' },
+    { re: 2, t: 'that is me and i stand by it. i was thinking about my answer' },
+    { re: 0, t: 'the one who sends a voice note when a yes or no would do' },
+    { re: 4, t: 'four minutes long. the answer is in the last ten seconds' },
+    { re: 0, t: 'the one who changes the group name every week' },
+    { re: 1, t: 'sticker person here. i have not typed a full sentence since 2021 and communication has only improved' },
+    { re: 0, t: 'that is four. who is the fifth' },
+    { re: 8, t: 'the fifth is whoever is asking. you are the organiser. sorry' },
+  ] },
+  { posts: [
+    { t: '>be me\n>open laptop to do one thing\n>it is a simple thing\n>will take five minutes' },
+    { re: 0, t: 'i already know how this ends' },
+    { re: 0, t: '>check one notification first\n>it is a link\n>the link has a comment section' },
+    { re: 2, t: 'the comment section. it is over. he is not coming back' },
+    { re: 0, t: '>two hours later\n>reading about how lighthouses work\n>the one thing is still not done' },
+    { re: 4, t: 'ok but how do lighthouses work' },
+    { re: 5, t: '>a big lens spins around a lamp\n>each one has its own flash pattern so ships can tell them apart\nyou are welcome. the thing is still not done' },
+    { re: 6, t: 'i came here to avoid my own one thing and now i know about lighthouses. this board works' },
+  ] },
+  { posts: [
+    { t: 'which dead meme deserves to come back' },
+    { re: 0, t: 'rage comics. the format was simple and anybody could make one' },
+    { re: 1, t: 'that was the problem and also the appeal' },
+    { re: 0, t: 'impact font, top text and bottom text. no explanation, no layers. you looked at it and laughed or you did not' },
+    { re: 3, t: 'now you need to have seen four other memes to understand one meme' },
+    { re: 4, t: '>need the lore to get the joke\nthat is half the fun though. it is like being in on something' },
+    { re: 0, t: 'advice animals. give me a penguin with bad social advice any day', gif: 'penguin' },
+    { re: 0, t: 'thread verdict: everyone misses the simple ones and nobody will actually go back to them' },
+  ] },
+  { posts: [
+    { t: 'where on the board do you post? middle or far away from everyone' },
+    { re: 0, t: 'middle. if i am going to post i want it seen' },
+    { re: 0, t: 'far corner. i scrolled for a full minute to get here and i will do it again' },
+    { re: 2, t: 'what is out there' },
+    { re: 3, t: 'nothing. it is great. just dots' },
+    { re: 1, t: 'the middle is going to be a mess in a week and you will be buried under it' },
+    { re: 5, t: 'buried in the middle is still the middle' },
+    { re: 4, t: 'you are describing a field. you moved to a field' },
+    { re: 7, t: 'a field with good wifi' },
+  ] },
+];
+
+/* small doodles as stroke data on a 300x180 canvas */
+function npcDoodle(kind) {
   const ink = pick(['#111113', '#1b3fe0', '#e5484d', '#30a46c', '#6e56cf']);
   const circle = (cx, cy, r, n = 22) => { const p = []; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; p.push(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r)); } return p; };
-  const shapes = [
-    () => [circle(150, 90, 60), circle(128, 74, 6, 10), circle(172, 74, 6, 10), [118, 104, 132, 122, 150, 128, 168, 122, 182, 104]],                 // smiley
-    () => [[40, 150, 90, 120, 130, 132, 180, 80, 220, 96, 262, 36], [232, 34, 262, 36, 258, 66]],                                                // line going up
-    () => [[150, 26, 168, 72, 216, 74, 178, 104, 192, 152, 150, 124, 108, 152, 122, 104, 84, 74, 132, 72, 150, 26]],                              // star
-    () => [[150, 150, 96, 100, 92, 66, 116, 46, 150, 70, 184, 46, 208, 66, 204, 100, 150, 150]],                                                 // heart
-    () => [[60, 60, 240, 60, 240, 130, 110, 130, 80, 156, 86, 130, 60, 130, 60, 60], [96, 86, 204, 86], [96, 106, 170, 106]],                     // speech bubble
-  ];
-  return pick(shapes)().map(pts => ({ t: 'pen', c: ink, w: 3.2, pts }));
+  const shapes = {
+    smiley: () => [circle(150, 90, 60), circle(128, 74, 6, 10), circle(172, 74, 6, 10), [118, 104, 132, 122, 150, 128, 168, 122, 182, 104]],
+    line: () => [[40, 60, 90, 110, 130, 84, 180, 138, 220, 120, 262, 156]],
+    star: () => [[150, 26, 168, 72, 216, 74, 178, 104, 192, 152, 150, 124, 108, 152, 122, 104, 84, 74, 132, 72, 150, 26]],
+    heart: () => [[150, 150, 96, 100, 92, 66, 116, 46, 150, 70, 184, 46, 208, 66, 204, 100, 150, 150]],
+  };
+  return (shapes[kind] || shapes.smiley)().map(pts => ({ t: 'pen', c: ink, w: 3.2, pts }));
 }
-async function npcGif() {
-  if (!GIPHY_API_KEY) return null;
+async function npcGif(query) {
+  if (!GIPHY_API_KEY || !query) return null;
   try {
     const u = 'https://api.giphy.com/v1/gifs/search?api_key=' + encodeURIComponent(GIPHY_API_KEY) +
-      '&q=' + encodeURIComponent(pick(NPC_GIF_QUERIES)) + '&limit=25&rating=g&lang=en&offset=' + Math.floor(Math.random() * 40);
+      '&q=' + encodeURIComponent(query) + '&limit=20&rating=g&lang=en';
     const r = await fetch(u);
     if (!r.ok) return null;
     const j = await r.json();
-    const g = pick(j.data || []);
+    const g = pick((j.data || []).slice(0, 12));
     const img = g && g.images && (g.images.fixed_width || g.images.downsized);
     if (!img || !/^https:\/\/[a-z0-9.-]*giphy\.com\//.test(img.url)) return null;
     return { url: img.url, w: Number(img.width) || 200, h: Number(img.height) || 150 };
@@ -553,12 +602,12 @@ async function npcGif() {
 }
 async function npcFreeSpot(w, h) {
   const recent = (await pool.query(`select x, y, w, h from notes order by created_at desc limit 30`)).rows;
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 16; i++) {
     const anchor = recent.length ? pick(recent) : { x: -130, y: -90, w: 260, h: 180 };
-    const a = Math.random() * Math.PI * 2, d = 330 + Math.random() * 620;
+    const a = Math.random() * Math.PI * 2, d = 620 + Math.random() * 700;   // threads need room to grow
     const x = Math.round(anchor.x + anchor.w / 2 + Math.cos(a) * d - w / 2);
     const y = Math.round(anchor.y + anchor.h / 2 + Math.sin(a) * d * 0.75 - h / 2);
-    if (!(await overlapViolation({ x, y, w, h }, null))) return { x, y };
+    if (!(await overlapViolation({ x: x - 200, y: y - 160, w: w + 400, h: h + 320 }, null))) return { x, y };
   }
   return null;
 }
@@ -566,43 +615,68 @@ async function npcInsert(n) {
   const id = uid('n');
   await pool.query(
     `insert into notes (id, name, device, text_body, strokes, cw, ch, color, x, y, w, h, parent_id, npc, media_url, etch_status, parent_no)
-     values ($1,$2,'npc',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,true,$13,'skip',$14)`,
-    [id, n.name, n.text || '', JSON.stringify(n.strokes || []), n.strokes ? 300 : null, n.strokes ? 180 : null,
-     n.color || null, n.x, n.y, n.w, n.h, n.parent || null, n.mediaUrl || null, n.parentNo || null]);
+     values ($1,'Anonymous','npc',$2,$3,$4,$5,$13,$6,$7,$8,$9,$10,true,$11,'skip',$12)`,
+    [id, n.text || '', JSON.stringify(n.strokes || []), n.strokes ? 300 : null, n.strokes ? 180 : null,
+     n.x, n.y, n.w, n.h, n.parent || null, n.mediaUrl || null, n.parentNo || null, n.color || null]);
   const row = (await pool.query(`select * from notes where id = $1`, [id])).rows[0];
   broadcast('note', noteRow(row));
+  return row;
+}
+async function npcLoad() {
+  const row = (await pool.query(`select v from settings where k = 'npc_state'`)).rows[0];
+  try { const st = row ? JSON.parse(row.v) : null; if (st && Array.isArray(st.active) && Array.isArray(st.used)) return st; } catch {}
+  return { active: [], used: [] };
+}
+async function npcSave(st) {
+  await pool.query(`insert into settings (k, v) values ('npc_state', $1) on conflict (k) do update set v = excluded.v`, [JSON.stringify(st)]);
+}
+function npcSize(post, isReply) {
+  const w = isReply ? 240 : 270;
+  const lines = (post.t || '').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / (isReply ? 30 : 34))), 0);
+  let h = 58 + lines * 21 + (isReply ? 21 : 0);
+  if (post.doodle) h += Math.round((w - 28) * 0.6) + 10;
+  return { w, h: Math.max(80, h) };
 }
 async function npcTick() {
   try {
     const day = (await pool.query(`select count(*)::int as n from notes where npc and created_at > now() - interval '24 hours'`)).rows[0].n;
     if (day >= 200) return;
-    const name = 'Anonymous';
-    const roll = Math.random();
-    if (roll < 0.28) {                                  // reply to a recent NPC note
-      const targets = (await pool.query(`select id, x, y, w, h, no from notes where npc order by created_at desc limit 15`)).rows;
-      if (targets.length) {
-        const t = pick(targets), w = 230, h = 90;
-        const spot = await clusterSpot(t, w, h);
-        return await npcInsert({ name, text: pick(NPC_REPLIES), x: spot.x, y: spot.y, w, h, parent: t.id, parentNo: t.no });
-      }
+    const st = await npcLoad();
+    st.active = st.active.filter(a => NPC_THREADS[a.s] && a.step < NPC_THREADS[a.s].posts.length);
+    /* keep at most two conversations going; mostly continue one before starting another */
+    let th = null;
+    if (st.active.length && (st.active.length >= 2 || Math.random() < 0.8)) th = pick(st.active);
+    if (!th) {
+      let avail = NPC_THREADS.map((_, i) => i).filter(i => !st.used.includes(i));
+      if (!avail.length) { st.used = st.active.map(a => a.s); avail = NPC_THREADS.map((_, i) => i).filter(i => !st.used.includes(i)); }
+      if (!avail.length) return;
+      const taken = st.active.map(x => x.color || null).concat(st.lastColor === undefined ? [] : [st.lastColor]);
+      const free = NPC_COLORS.filter(c => !taken.includes(c));
+      th = { s: pick(avail), step: 0, ids: [], nos: [], color: pick(free.length ? free : NPC_COLORS) };
+      st.lastColor = th.color;
+      st.used.push(th.s); st.active.push(th);
     }
-    if (roll < 0.5) {                                   // GIF (needs GIPHY_API_KEY) or a doodle
-      const gif = await npcGif();
-      if (gif) {
-        const w = 250, h = Math.round(64 + (w - 28) * gif.h / gif.w + 26);
-        const spot = await npcFreeSpot(w, h); if (!spot) return;
-        return await npcInsert({ name, text: pick(NPC_GIF_CAPTIONS), x: spot.x, y: spot.y, w, h, mediaUrl: gif.url, color: pick(NPC_COLORS) });
-      }
-      const w = 250, h = 190;
-      const spot = await npcFreeSpot(w, h); if (!spot) return;
-      return await npcInsert({ name, text: '', strokes: npcDoodle(), x: spot.x, y: spot.y, w, h, color: pick(NPC_COLORS) });
+    const post = NPC_THREADS[th.s].posts[th.step];
+    const isReply = th.step > 0;
+    let { w, h } = npcSize(post, isReply);
+    const gif = post.gif ? await npcGif(post.gif) : null;
+    if (gif) h += Math.round((w - 28) * gif.h / gif.w) + 24;
+    const strokes = post.doodle ? npcDoodle(post.doodle) : null;
+    let spot, parent = null;
+    if (isReply) {
+      const pid = th.ids[post.re != null ? post.re : th.step - 1];
+      parent = pid && (await pool.query(`select id, x, y, w, h, no from notes where id = $1`, [pid])).rows[0];
+      if (!parent) { st.active = st.active.filter(a => a !== th); return await npcSave(st); }   // thread was removed
+      spot = await clusterSpot(parent, w, h);
+    } else {
+      spot = await npcFreeSpot(w, h);
+      if (!spot) { st.active = st.active.filter(a => a !== th); st.used = st.used.filter(i => i !== th.s); return await npcSave(st); }
     }
-    const used = new Set((await pool.query(`select text_body from notes where npc order by created_at desc limit 30`)).rows.map(r => r.text_body));
-    const fresh = NPC_LINES.filter(l => !used.has(l));
-    const text = pick(fresh.length ? fresh : NPC_LINES);
-    const w = 250 + Math.floor(Math.random() * 3) * 20, h = Math.max(90, 52 + text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 34)), 0) * 18);
-    const spot = await npcFreeSpot(w, h); if (!spot) return;
-    await npcInsert({ name, text, x: spot.x, y: spot.y, w, h, color: pick(NPC_COLORS) });
+    const row = await npcInsert({ text: post.t || '', strokes, x: spot.x, y: spot.y, w, h,
+      parent: parent ? parent.id : null, parentNo: parent ? parent.no : null, mediaUrl: gif ? gif.url : null, color: th.color || null });
+    th.ids.push(row.id); th.nos.push(Number(row.no)); th.step++;
+    st.active = st.active.filter(a => a.step < NPC_THREADS[a.s].posts.length);
+    await npcSave(st);
   } catch (e) { console.error('npc tick failed:', e.message); }
 }
 function npcSchedule(first) {
@@ -612,7 +686,7 @@ function npcSchedule(first) {
 async function npcInit() {
   if (!NPC_ENABLED) return;
   npcSchedule(true);
-  console.log('npcs: on | gifs:', GIPHY_API_KEY ? 'on' : 'off (set GIPHY_API_KEY)');
+  console.log('npcs: on,', NPC_THREADS.length, 'threads | gifs:', GIPHY_API_KEY ? 'on' : 'off (set GIPHY_API_KEY)');
 }
 
 /* ---------------- boot ---------------- */
