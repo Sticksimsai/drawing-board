@@ -58,6 +58,16 @@ function apply() {
 function drawBg(tx, ty) {
   const z = cam.z;
   bgx.clearRect(0, 0, vw, vh);
+  /* faint dot grid so panning has motion feedback */
+  const sp = 72 * z;
+  if (sp > 13) {
+    bgx.fillStyle = 'rgba(58,63,69,.09)';
+    let ox = tx % sp; if (ox < 0) ox += sp;
+    let oy = ty % sp; if (oy < 0) oy += sp;
+    const d = Math.max(1.6, 2 * z);
+    for (let x = ox; x < vw; x += sp)
+      for (let y = oy; y < vh; y += sp) bgx.fillRect(x, y, d, d);
+  }
   /* red yarn between replies and their parents, conspiracy-board style */
   bgx.lineWidth = Math.max(1, 1.6 * z);
   bgx.strokeStyle = 'rgba(214,69,61,.5)';
@@ -229,6 +239,7 @@ function buildNote(n) {
   el.style.setProperty('--tapetilt', (r(11) - 5) + 'deg');
   el.style.left = n.x + 'px'; el.style.top = n.y + 'px';
   el.style.width = n.w + 'px'; el.style.minHeight = n.h + 'px';
+  if (!n.color) el.style.setProperty('--note-bg', ['#fff3a8', '#ffefa0', '#fff7b6', '#fdf099'][r(4)]);
   if (n.color) {
     el.style.setProperty('--note-bg', n.color);
     const dark = contrastInk(n.color);
@@ -279,6 +290,7 @@ function addNote(n, anim) {
   if (anim) { el.classList.add(anim); el.addEventListener('animationend', () => el.classList.remove(anim), { once: true }); }
   noteEls.set(n.id, el);
   world.append(el);
+  const wel = $('welcome'); if (wel) wel.remove();
   if (n.parent) dirtyBg();
 }
 function noteVisible(n) {
@@ -796,7 +808,16 @@ async function boot() {
   if (CFG.owner) { document.body.classList.add('owner'); whoName.classList.add('owner'); myName = 'Whiteboard'; showName(); toast('owner mode — everything is free for you'); }
   if (CFG.owner) { fileIn.setAttribute('accept', 'image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm'); }
   if (!CFG.owner) initName(); else { try { localStorage.setItem('db_name', 'Whiteboard'); } catch {} }
-  fetchView();
+  await fetchView();
+  let boardEmpty = !noteData.size;
+  if (boardEmpty) { try { boardEmpty = !(await api('/api/latest')).note; } catch {} }
+  if (boardEmpty && !$('welcome')) {
+    const wel = document.createElement('div'); wel.id = 'welcome';
+    wel.style.left = '-180px'; wel.style.top = '-120px';
+    wel.innerHTML = '<div class="big">a whole blank page,<br>all yours…</div><span class="arrow">↘</span>' +
+      '<div style="font-family:var(--font-hand);font-size:14px;margin-top:2px">hit “+ stick a note”</div>';
+    world.append(wel);
+  }
   startStream();
 }
 boot();

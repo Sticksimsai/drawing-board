@@ -14,24 +14,28 @@
 <body>
 
 <canvas id="bg"></canvas>
+<div id="grain"></div>
 <div id="vp"><div id="world"></div></div>
 
-<nav id="nav" class="sk">
-  <h1>The Drawing Board</h1>
-  <a class="navbtn" id="xLink" href="https://x.com" target="_blank" rel="noopener" aria-label="X" title="X">
-    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24h-6.657l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25h6.826l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
-  </a>
-  <button class="navbtn" id="helpBtn" aria-label="How it works" title="How it works">?</button>
-  <span class="spacer"></span>
-  <span id="searchWrap">
-    <input id="searchIn" placeholder="search the board…" aria-label="Search notes" autocomplete="off">
-    <div id="searchDrop" class="sk"></div>
-  </span>
-  <button id="whoName" title="change your name">…</button>
-  <span id="whoEdit">
-    <input id="whoInput" maxlength="15" placeholder="new name" aria-label="New username">
-    <button id="whoSave">ok</button>
-  </span>
+<nav id="nav">
+  <div class="navgrp sk">
+    <h1>The <span class="swipe">Drawing</span> Board</h1>
+    <a class="navbtn" id="xLink" href="https://x.com" target="_blank" rel="noopener" aria-label="X" title="X">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24h-6.657l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25h6.826l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+    </a>
+    <button class="navbtn" id="helpBtn" aria-label="How it works" title="How it works">?</button>
+  </div>
+  <div class="navgrp sk">
+    <span id="searchWrap">
+      <input id="searchIn" placeholder="🔎 search…" aria-label="Search notes" autocomplete="off">
+      <div id="searchDrop" class="sk"></div>
+    </span>
+    <button id="whoName" title="change your name">…</button>
+    <span id="whoEdit">
+      <input id="whoInput" maxlength="15" placeholder="new name" aria-label="New username">
+      <button id="whoSave">ok</button>
+    </span>
+  </div>
 </nav>
 
 <div id="zoomCtl">
