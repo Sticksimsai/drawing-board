@@ -63,7 +63,17 @@ function broadcast(event, data) {
 /* ---------------- app ---------------- */
 const app = express();
 app.use(express.json({ limit: '1mb' }));
-app.use(express.static(path.join(__dirname, 'public'), { maxAge: '5m', index: 'index.html' }));
+/* The page itself is never cached, and it links the stylesheet and script with a per-deploy
+ * version, so a new deploy shows up on the next load instead of after the browser cache expires. */
+const BUILD = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 10);
+const INDEX_HTML = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')
+  .replace('href="style.css"', 'href="style.css?v=' + BUILD + '"')
+  .replace('src="app.js"', 'src="app.js?v=' + BUILD + '"');
+app.get(['/', '/index.html'], (req, res) => {
+  res.set('Cache-Control', 'no-cache, must-revalidate');
+  res.type('html').send(INDEX_HTML);
+});
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', index: false }));
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 31 * 1024 * 1024 } });
 
 app.get('/healthz', async (req, res) => {
