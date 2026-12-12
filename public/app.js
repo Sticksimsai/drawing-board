@@ -163,12 +163,13 @@ function endPointer(e) {
 vp.addEventListener('pointerup', endPointer);
 vp.addEventListener('pointercancel', endPointer);
 addEventListener('wheel', e => {
-  if (e.target.closest && e.target.closest('#overlay,#helpOv,#searchDrop')) return;
+  if (e.target.closest && e.target.closest('#overlay,#helpOv,#etchOv,#searchDrop')) return;
   e.preventDefault();
-  if (e.ctrlKey || e.metaKey) {
-    const nz = Math.max(ZMIN, Math.min(ZMAX, cam.z * (e.deltaY < 0 ? 1.1 : 0.9)));
-    zoomAt(e.clientX, e.clientY, nz);
-  } else { cam.x += e.deltaX / cam.z; cam.y += e.deltaY / cam.z; apply(); }
+  /* scrolling only zooms, towards the pointer; moving the board is done by click-and-drag */
+  const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+  const k = e.ctrlKey ? 0.01 : 0.0016;            // trackpad pinch sends small ctrl+wheel deltas
+  const nz = Math.max(ZMIN, Math.min(ZMAX, cam.z * Math.exp(-dy * k)));
+  if (nz !== cam.z) zoomAt(e.clientX, e.clientY, nz);
 }, { passive: false });
 function zoomAt(sx, sy, nz) {
   const w = toWorld(sx, sy);

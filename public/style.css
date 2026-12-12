@@ -367,3 +367,42 @@ body.flipped #vp,body.flipped #bg{transform:rotate(180deg)}
 #cNotice{margin:14px 0 0;font-size:12px;line-height:1.4;color:var(--ink-2)}
 #composer.dark #cNotice{color:#b4b4bb}
 #cNotice + #cActs{margin-top:10px}
+
+/* ============ glass ============
+ * Cards and panels are slightly translucent with a blur behind them. Browsers without
+ * backdrop-filter or color-mix keep the solid styles above. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  #dock,#etchPill,#searchIn,#whoName:not(.owner),.navbtn,#placeBar,#newChip,#datePill,#searchDrop,#cpick{
+    background:rgba(24,24,28,.58);border-color:rgba(255,255,255,.13);
+    -webkit-backdrop-filter:blur(18px) saturate(1.35);backdrop-filter:blur(18px) saturate(1.35);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 10px 30px rgba(0,0,0,.4)}
+  #etchPill,#searchIn,#whoName:not(.owner),.navbtn{box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+  .modal{background:rgba(22,22,26,.72);border-color:rgba(255,255,255,.13);
+    -webkit-backdrop-filter:blur(26px) saturate(1.35);backdrop-filter:blur(26px) saturate(1.35);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.09), 0 30px 80px rgba(0,0,0,.7)}
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (background: color-mix(in srgb, red 50%, transparent)) {
+  .note{
+    background:
+      linear-gradient(140deg, rgba(255,255,255,.34), rgba(255,255,255,0) 46%),
+      color-mix(in srgb, var(--note-bg,#d6daf0) 84%, transparent);
+    -webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);
+    border:1px solid rgba(255,255,255,.5);border-radius:12px;padding:9px 12px 11px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.6), 0 12px 32px rgba(0,0,0,.45)}
+  .note:not(.ghost):hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.7), 0 18px 46px rgba(0,0,0,.6)}
+  .note canvas{border-radius:8px;background:rgba(255,255,255,.5)}
+  .note img,.note video{border-radius:8px}
+  .note .etch{border-radius:999px;background:rgba(255,255,255,.4);border-color:rgba(255,255,255,.55)}
+  #composer{
+    background:
+      linear-gradient(140deg, rgba(255,255,255,.3), rgba(255,255,255,0) 46%),
+      color-mix(in srgb, var(--c-bg,var(--card)) 84%, transparent);
+    -webkit-backdrop-filter:blur(26px) saturate(1.5);backdrop-filter:blur(26px) saturate(1.5);
+    border:1px solid rgba(255,255,255,.45);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.55), 0 30px 80px rgba(0,0,0,.7)}
+}
+@media (prefers-reduced-transparency: reduce) {
+  .note,#composer{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--note-bg,#d6daf0)}
+  #composer{background:var(--c-bg,var(--card))}
+}
+#searchWrap .sico{z-index:1}
