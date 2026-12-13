@@ -406,3 +406,11 @@ body.flipped #vp,body.flipped #bg{transform:rotate(180deg)}
   #composer{background:var(--c-bg,var(--card))}
 }
 #searchWrap .sico{z-index:1}
+
+/* ============ image posts: thumbnail beside the text ============ */
+.note .body{display:flow-root}
+.note .body p{margin-top:2px}
+.note img.thumb{float:left;width:auto;max-width:46%;max-height:150px;margin:2px 12px 6px 0;border-radius:6px;cursor:zoom-in}
+.note .body.solo img.thumb{float:none;max-width:100%;max-height:240px;margin:2px auto 8px}
+.note.expanded img.thumb{float:none;width:100%;max-width:100%;max-height:none;margin:2px 0 8px;cursor:zoom-out}
+.note.expanded{z-index:4}

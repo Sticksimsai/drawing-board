@@ -113,7 +113,7 @@ const pointers = new Map();
 let panning = false, pinchBase = null;
 vp.addEventListener('pointerdown', e => {
   if (ghostEl && e.target === ghostEl || (ghostEl && ghostEl.contains(e.target))) return;
-  if (e.target.closest && e.target.closest('.note a, .note .del, .note .rbtn, .note .etch, #welcome button, video')) return;
+  if (e.target.closest && e.target.closest('.note a, .note .del, .note .rbtn, .note .etch, .note img.thumb, #welcome button, video')) return;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   vp.setPointerCapture(e.pointerId);
   if (pointers.size === 1) { panning = true; vp.classList.add('panning'); }
@@ -273,10 +273,25 @@ function buildNote(n) {
     meta.append(rb);
   }
   el.append(meta);
+  /* imageboard layout: file line, then a thumbnail with the text flowing beside it */
+  const isVideo = n.media && n.media.kind === 'video';
+  const hasImg = n.media && !isVideo && n.id !== 'ghost';
   if (n.media && n.id !== 'ghost') {
     const f = document.createElement('div'); f.className = 'fileline';
-    f.textContent = 'File: ' + (n.media.url ? 'reaction.gif' : (n.media.kind === 'video' ? 'video.mp4' : 'image.jpg'));
+    const nm = n.media.name || (isVideo ? 'video.mp4' : 'image.jpg');
+    f.textContent = 'File: ' + nm + (n.media.w && n.media.h ? ' (' + n.media.w + 'x' + n.media.h + ')' : '');
     el.append(f);
+  }
+  const body = document.createElement('div'); body.className = 'body';
+  if (hasImg) {
+    const im = document.createElement('img'); im.className = 'thumb'; im.loading = 'lazy';
+    if (n.media.url) im.referrerPolicy = 'no-referrer';
+    im.src = n.media.url || ('/api/media/' + n.media.id);
+    im.alt = 'Image posted by ' + (n.npc ? 'Anonymous' : shownName(n.name));
+    im.title = 'Click to enlarge';
+    im.onerror = () => im.remove();
+    im.addEventListener('click', ev => { ev.stopPropagation(); el.classList.toggle('expanded'); });
+    body.append(im);
   }
   if (n.text || n.parentNo) {
     const p = document.createElement('p');
@@ -294,28 +309,21 @@ function buildNote(n) {
       else p.append(linkify(line));
       if (idx < arr.length - 1) p.append(document.createTextNode('\n'));
     });
-    el.append(p);
-  }
+    body.append(p);
+  } else if (hasImg) body.classList.add('solo');
+  if (body.childNodes.length) el.append(body);
   if (Array.isArray(n.strokes) && n.strokes.length) {
     const c = document.createElement('canvas'); el.append(c);
     requestAnimationFrame(() => renderStrokes(c, n.strokes, n.cw, n.ch, n.w - 28));
   }
-  if (n.media && n.media.url) {
-    const im = document.createElement('img'); im.loading = 'lazy'; im.referrerPolicy = 'no-referrer';
-    im.src = n.media.url; im.alt = 'GIF posted by ' + shownName(n.name);
-    im.onerror = () => im.remove(); el.append(im);
+  if (isVideo) {
+    const v = document.createElement('video');
+    v.src = '/api/media/' + n.media.id; v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true;
+    v.setAttribute('playsinline', ''); v.addEventListener('click', () => { v.muted = !v.muted; });
+    v.title = 'tap for sound'; el.append(v);
+  }
+  if (n.media && n.media.url && /giphy\.com/.test(n.media.url)) {
     const cr = document.createElement('div'); cr.className = 'gifcredit'; cr.textContent = 'via GIPHY'; el.append(cr);
-  } else if (n.media) {
-    if (n.media.kind === 'video') {
-      const v = document.createElement('video');
-      v.src = '/api/media/' + n.media.id; v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true;
-      v.setAttribute('playsinline', ''); v.addEventListener('click', () => { v.muted = !v.muted; });
-      v.title = 'tap for sound'; el.append(v);
-    } else {
-      const im = document.createElement('img'); im.loading = 'lazy';
-      im.src = '/api/media/' + n.media.id; im.alt = 'image posted by ' + (n.name || 'anon');
-      im.onerror = () => im.remove(); el.append(im);
-    }
   }
   if ((n.text || '').trim().toLowerCase() === 'gm') { const s = document.createElement('span'); s.className = 'sun'; s.textContent = '🌞'; el.append(s); }
   if (!n.npc) el.append(etchStamp(n.etch, n.id));

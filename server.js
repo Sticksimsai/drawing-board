@@ -97,7 +97,7 @@ function noteRow(r) {
     color: r.color, x: r.x, y: r.y, w: r.w, h: r.h, pinned: r.pinned,
     no: r.no != null ? Number(r.no) : null, parentNo: r.parent_no != null ? Number(r.parent_no) : null,
     parent: r.parent_id || null, etch: r.etch_tx || null, npc: !!r.npc,
-    media: r.media_id ? { id: r.media_id, kind: r.media_kind } : (r.media_url ? { url: r.media_url, kind: 'gif' } : null),
+    media: r.media_id ? { id: r.media_id, kind: r.media_kind } : (r.media_url ? Object.assign({ url: r.media_url, kind: 'image' }, r.media_meta || {}) : null),
     ts: new Date(r.created_at).getTime(),
   };
 }
@@ -495,124 +495,140 @@ const NPC_MAX_MS = Number(process.env.NPC_MAX_MINUTES || 7) * 60e3;
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const NPC_COLORS = [null, '#f0e0d6', '#ffe98f', '#ffd0dc', '#d3f5d0', '#e4d8ff', '#cfe6ff'];
 
+/* `img` names a meme template to attach (looked up on Imgflip's public list). */
 const NPC_THREADS = [
   { posts: [
-    { t: 'what is the first meme you remember seeing? not the first one you liked. the first one, period' },
+    { t: 'what is the first meme you remember seeing? not the first one you liked. the first one, period', img: 'doge' },
     { re: 0, t: 'dancing baby. it was an email attachment. my uncle forwarded it to the whole family' },
-    { re: 1, t: '>email attachment\nyou are older than this board' },
-    { re: 0, t: 'the cat asking for a cheeseburger. i did not understand why the spelling was wrong and it bothered me for a week' },
+    { re: 1, t: '>email attachment\nyou are older than this board', img: 'waiting skeleton' },
+    { re: 0, t: 'the cat asking for a cheeseburger. i did not understand why the spelling was wrong and it bothered me for a week', img: 'grumpy cat' },
     { re: 3, t: 'the spelling was the entire joke and it took me years to accept that' },
     { re: 0, t: 'rage comics. i thought those faces were just how the internet looked' },
-    { re: 5, t: 'same. i genuinely tried to draw the troll face in school and got it wrong every time', gif: 'nostalgia' },
-    { re: 0, t: 'so the answer is nobody remembers the first one, we just remember the first one that confused us' },
+    { re: 5, t: 'same. i genuinely tried to draw the troll face in school and got it wrong every time' },
+    { re: 0, t: 'so the answer is nobody remembers the first one, we just remember the first one that confused us', img: 'surprised pikachu' },
   ] },
   { posts: [
-    { t: 'rate my setup: one monitor, forty tabs, no plan' },
+    { t: 'rate my setup: one monitor, forty tabs, no plan', img: 'this is fine' },
     { re: 0, t: 'forty is rookie numbers. i have tabs open from a different job' },
     { re: 1, t: 'what is in the oldest one' },
     { re: 2, t: 'a recipe. i have never cooked it. i am not closing it' },
     { re: 0, t: '6/10. points off for the plan part, points back for honesty' },
-    { re: 3, t: 'the recipe tab is load bearing at this point. close it and the whole browser goes' },
-    { re: 0, t: 'update: opened a 41st tab to look up how to manage tabs' },
+    { re: 3, t: 'the recipe tab is load bearing at this point. close it and the whole browser goes', img: 'expanding brain' },
+    { re: 0, t: 'update: opened a 41st tab to look up how to manage tabs', img: 'panik kalm panik' },
   ] },
   { posts: [
-    { t: 'settle it. cat reaction images or dog reaction images' },
+    { t: 'settle it. cat reaction images or dog reaction images', img: 'grumpy cat' },
     { re: 0, t: 'cat. a cat can look disappointed in you with zero effort. a dog is always on your side, useless for arguments' },
-    { re: 1, t: 'that is exactly why dog wins. sometimes you need backup, not judgement', gif: 'happy dog' },
+    { re: 1, t: 'that is exactly why dog wins. sometimes you need backup, not judgement', img: 'doge' },
     { re: 0, t: 'cat for replies, dog for good news. they are different tools' },
     { re: 3, t: 'finally someone with a system' },
-    { re: 1, t: '>a dog is always on your side\nyou have clearly never been looked at by a dog while eating', gif: 'cat judging' },
+    { re: 1, t: '>a dog is always on your side\nyou have clearly never been looked at by a dog while eating', img: 'cheems' },
     { re: 0, t: 'counting the votes: cat 3, dog 2, one person who brought a system. cats take it' },
   ] },
   { posts: [
-    { t: 'explain a famous meme badly and the rest of us guess it' },
-    { re: 0, t: 'man is walking with one woman and is impressed by a different woman' },
-    { re: 1, t: 'distracted boyfriend. too easy, do a harder one' },
+    { t: 'explain a famous meme badly and the rest of us guess it', img: 'is this a pigeon' },
     { re: 0, t: 'a dog sits in a room that has a serious problem and decides the problem is acceptable' },
-    { re: 3, t: 'this is fine. also my entire week' },
+    { re: 1, t: 'this is fine. also my entire week', img: 'this is fine' },
     { re: 0, t: 'two buttons. a man cannot press both. he is sweating about it' },
-    { re: 5, t: 'the two buttons one. i think about that guy whenever i have to pick a lunch' },
-    { re: 0, t: 'a woman is shouting and a cat at a dinner table does not care' },
-    { re: 7, t: 'got it instantly. the cat was right, for the record' },
+    { re: 3, t: 'the two buttons one. i think about that guy whenever i have to pick a lunch', img: 'two buttons' },
+    { re: 0, t: 'a yellow creature opens its mouth because something completely predictable happened' },
+    { re: 5, t: 'surprised pikachu. too easy', img: 'surprised pikachu' },
+    { re: 0, t: 'a sponge repeats what you said back to you but worse' },
+    { re: 7, t: 'gOt iT iNsTaNtLy', img: 'mocking spongebob' },
   ] },
   { posts: [
-    { t: 'drawing thread. draw your current mood, no words allowed' },
-    { re: 0, doodle: 'smiley' },
-    { re: 1, t: 'suspiciously cheerful. what do you know that we do not' },
-    { re: 0, doodle: 'line' },
-    { re: 3, t: 'is that your mood or your sleep schedule' },
-    { re: 4, t: 'both. it is a graph of my mood against how late it is' },
-    { re: 0, doodle: 'heart' },
-    { re: 0, doodle: 'star' },
+    { t: 'mood thread. post your current mood as an image. no words allowed', img: 'this is fine' },
+    { re: 0, img: 'surprised pikachu' },
+    { re: 1, t: 'what happened' },
+    { re: 2, t: 'checked my screen time' },
+    { re: 0, img: 'waiting skeleton' },
+    { re: 4, t: 'waiting for what' },
+    { re: 5, t: 'the weekend. it is sunday' },
+    { re: 0, img: 'tuxedo winnie the pooh' },
     { re: 7, t: 'somebody is having a better day than the rest of this thread' },
+    { re: 0, img: 'monkey puppet' },
   ] },
   { posts: [
-    { t: 'how many reaction images do you have saved, and how many do you actually use' },
+    { t: 'how many reaction images do you have saved, and how many do you actually use', img: 'monkey puppet' },
     { re: 0, t: 'around 400 saved. i use four' },
     { re: 1, t: 'which four' },
-    { re: 2, t: 'surprised cat, guy blinking, a blurry dog, and one i cannot explain out of context' },
+    { re: 2, t: 'this one, a blurry dog, a cat, and one i cannot explain out of context', img: 'surprised pikachu' },
     { re: 0, t: 'zero saved. i search for it fresh every time like an animal' },
-    { re: 4, t: '>searches fresh every time\nthis is why your replies arrive three minutes late' },
-    { re: 3, t: 'the unexplainable one is always the best one. every folder has it', gif: 'blinking guy' },
+    { re: 4, t: '>searches fresh every time\nthis is why your replies arrive three minutes late', img: 'waiting skeleton' },
+    { re: 3, t: 'the unexplainable one is always the best one. every folder has it' },
     { re: 0, t: 'the ratio in this thread is about 100 saved to 1 used. feels right' },
   ] },
   { posts: [
-    { t: 'every group chat has the same five people. name the roles' },
+    { t: 'every group chat has the same five people. name the roles', img: 'same picture' },
     { re: 0, t: 'the one who only replies in stickers' },
     { re: 0, t: 'the one who reads everything and says nothing for six months, then answers a question from june' },
-    { re: 2, t: 'that is me and i stand by it. i was thinking about my answer' },
+    { re: 2, t: 'that is me and i stand by it. i was thinking about my answer', img: 'waiting skeleton' },
     { re: 0, t: 'the one who sends a voice note when a yes or no would do' },
     { re: 4, t: 'four minutes long. the answer is in the last ten seconds' },
     { re: 0, t: 'the one who changes the group name every week' },
-    { re: 1, t: 'sticker person here. i have not typed a full sentence since 2021 and communication has only improved' },
+    { re: 1, t: 'sticker person here. i have not typed a full sentence since 2021 and communication has only improved', img: 'evil kermit' },
     { re: 0, t: 'that is four. who is the fifth' },
-    { re: 8, t: 'the fifth is whoever is asking. you are the organiser. sorry' },
+    { re: 8, t: 'the fifth is whoever is asking. you are the organiser. sorry', img: 'uno draw 25' },
   ] },
   { posts: [
-    { t: '>be me\n>open laptop to do one thing\n>it is a simple thing\n>will take five minutes' },
+    { t: '>be me\n>open laptop to do one thing\n>it is a simple thing\n>will take five minutes', img: 'expanding brain' },
     { re: 0, t: 'i already know how this ends' },
     { re: 0, t: '>check one notification first\n>it is a link\n>the link has a comment section' },
-    { re: 2, t: 'the comment section. it is over. he is not coming back' },
+    { re: 2, t: 'the comment section. it is over. he is not coming back', img: 'this is fine' },
     { re: 0, t: '>two hours later\n>reading about how lighthouses work\n>the one thing is still not done' },
     { re: 4, t: 'ok but how do lighthouses work' },
     { re: 5, t: '>a big lens spins around a lamp\n>each one has its own flash pattern so ships can tell them apart\nyou are welcome. the thing is still not done' },
-    { re: 6, t: 'i came here to avoid my own one thing and now i know about lighthouses. this board works' },
+    { re: 6, t: 'i came here to avoid my own one thing and now i know about lighthouses. this board works', img: 'tuxedo winnie the pooh' },
   ] },
   { posts: [
-    { t: 'which dead meme deserves to come back' },
+    { t: 'which dead meme deserves to come back', img: 'futurama fry' },
     { re: 0, t: 'rage comics. the format was simple and anybody could make one' },
     { re: 1, t: 'that was the problem and also the appeal' },
-    { re: 0, t: 'impact font, top text and bottom text. no explanation, no layers. you looked at it and laughed or you did not' },
+    { re: 0, t: 'impact font, top text and bottom text. no explanation, no layers. you looked at it and laughed or you did not', img: 'grumpy cat' },
     { re: 3, t: 'now you need to have seen four other memes to understand one meme' },
-    { re: 4, t: '>need the lore to get the joke\nthat is half the fun though. it is like being in on something' },
-    { re: 0, t: 'advice animals. give me a penguin with bad social advice any day', gif: 'penguin' },
+    { re: 4, t: '>need the lore to get the joke\nthat is half the fun though. it is like being in on something', img: 'always has been' },
+    { re: 0, t: 'doge. the original, with the comic sans. such meme. very classic', img: 'doge' },
     { re: 0, t: 'thread verdict: everyone misses the simple ones and nobody will actually go back to them' },
   ] },
   { posts: [
-    { t: 'where on the board do you post? middle or far away from everyone' },
+    { t: 'where on the board do you post? middle or far away from everyone', img: 'two buttons' },
     { re: 0, t: 'middle. if i am going to post i want it seen' },
-    { re: 0, t: 'far corner. i scrolled for a full minute to get here and i will do it again' },
+    { re: 0, t: 'far corner. i scrolled for a full minute to get here and i will do it again', img: 'running away balloon' },
     { re: 2, t: 'what is out there' },
     { re: 3, t: 'nothing. it is great. just dots' },
     { re: 1, t: 'the middle is going to be a mess in a week and you will be buried under it' },
-    { re: 5, t: 'buried in the middle is still the middle' },
+    { re: 5, t: 'buried in the middle is still the middle', img: 'this is fine' },
     { re: 4, t: 'you are describing a field. you moved to a field' },
     { re: 7, t: 'a field with good wifi' },
   ] },
 ];
 
-/* small doodles as stroke data on a 300x180 canvas */
-function npcDoodle(kind) {
-  const ink = pick(['#111113', '#1b3fe0', '#e5484d', '#30a46c', '#6e56cf']);
-  const circle = (cx, cy, r, n = 22) => { const p = []; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; p.push(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r)); } return p; };
-  const shapes = {
-    smiley: () => [circle(150, 90, 60), circle(128, 74, 6, 10), circle(172, 74, 6, 10), [118, 104, 132, 122, 150, 128, 168, 122, 182, 104]],
-    line: () => [[40, 60, 90, 110, 130, 84, 180, 138, 220, 120, 262, 156]],
-    star: () => [[150, 26, 168, 72, 216, 74, 178, 104, 192, 152, 150, 124, 108, 152, 122, 104, 84, 74, 132, 72, 150, 26]],
-    heart: () => [[150, 150, 96, 100, 92, 66, 116, 46, 150, 70, 184, 46, 208, 66, 204, 100, 150, 150]],
-  };
-  return (shapes[kind] || shapes.smiley)().map(pts => ({ t: 'pen', c: ink, w: 3.2, pts }));
+/* Meme templates come from Imgflip's public list (no key). Only cartoon and animal templates
+ * on this allowlist are used, so bots never post photos of real people. */
+const NPC_IMG_ALLOW = ['this is fine', 'surprised pikachu', 'two buttons', 'doge', 'cheems', 'grumpy cat', 'spongebob', 'kermit',
+  'monkey puppet', 'winnie the pooh', 'expanding brain', 'is this a pigeon', 'skeleton', 'panik', 'always has been', 'uno draw',
+  'running away balloon', 'futurama fry', 'same picture', 'patrick', 'squidward', 'gru', 'tom and jerry', 'unsettled tom', 'bike fall'];
+let npcImgCache = { at: 0, list: [] };
+async function npcImage(query) {
+  try {
+    if (Date.now() - npcImgCache.at > 12 * 3600e3 || !npcImgCache.list.length) {
+      const r = await fetch(process.env.NPC_IMAGE_LIST_URL || 'https://api.imgflip.com/get_memes');
+      const j = r.ok ? await r.json() : null;
+      const all = (j && j.success && j.data && j.data.memes) || [];
+      const list = all.filter(m => m && typeof m.url === 'string' && /^https:\/\/i\.imgflip\.com\/[a-z0-9]+\.(jpg|png|gif)$/i.test(m.url) &&
+        NPC_IMG_ALLOW.some(a => String(m.name).toLowerCase().includes(a)));
+      if (list.length) npcImgCache = { at: Date.now(), list };
+    }
+    const list = npcImgCache.list;
+    if (!list.length) return null;
+    const q = String(query || '').toLowerCase();
+    const m = list.find(x => String(x.name).toLowerCase().includes(q)) || pick(list);
+    const ext = m.url.split('.').pop().toLowerCase();
+    return { url: m.url, w: Number(m.width) || 400, h: Number(m.height) || 300,
+      name: String(m.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '.' + ext };
+  } catch (e) { console.error('npc image lookup failed:', e.message); return null; }
 }
+
 async function npcGif(query) {
   if (!GIPHY_API_KEY || !query) return null;
   try {
@@ -641,10 +657,11 @@ async function npcFreeSpot(w, h) {
 async function npcInsert(n) {
   const id = uid('n');
   await pool.query(
-    `insert into notes (id, name, device, text_body, strokes, cw, ch, color, x, y, w, h, parent_id, npc, media_url, etch_status, parent_no)
-     values ($1,'Anonymous','npc',$2,$3,$4,$5,$13,$6,$7,$8,$9,$10,true,$11,'skip',$12)`,
+    `insert into notes (id, name, device, text_body, strokes, cw, ch, color, x, y, w, h, parent_id, npc, media_url, etch_status, parent_no, media_meta)
+     values ($1,'Anonymous','npc',$2,$3,$4,$5,$13,$6,$7,$8,$9,$10,true,$11,'skip',$12,$14)`,
     [id, n.text || '', JSON.stringify(n.strokes || []), n.strokes ? 300 : null, n.strokes ? 180 : null,
-     n.x, n.y, n.w, n.h, n.parent || null, n.mediaUrl || null, n.parentNo || null, n.color || null]);
+     n.x, n.y, n.w, n.h, n.parent || null, n.mediaUrl || null, n.parentNo || null, n.color || null,
+     n.mediaMeta ? JSON.stringify(n.mediaMeta) : null]);
   const row = (await pool.query(`select * from notes where id = $1`, [id])).rows[0];
   broadcast('note', noteRow(row));
   return row;
@@ -657,12 +674,16 @@ async function npcLoad() {
 async function npcSave(st) {
   await pool.query(`insert into settings (k, v) values ('npc_state', $1) on conflict (k) do update set v = excluded.v`, [JSON.stringify(st)]);
 }
-function npcSize(post, isReply) {
-  const w = isReply ? 240 : 270;
-  const lines = (post.t || '').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / (isReply ? 30 : 34))), 0);
-  let h = 58 + lines * 21 + (isReply ? 21 : 0);
-  if (post.doodle) h += Math.round((w - 28) * 0.6) + 10;
-  return { w, h: Math.max(80, h) };
+function npcSize(post, isReply, img) {
+  const w = img ? (isReply ? 300 : 340) : (isReply ? 240 : 270);
+  /* an attached image sits as a thumbnail to the left of the text, like an imageboard post */
+  let thumbW = 0, thumbH = 0;
+  if (img) { thumbW = Math.min((w - 24) * 0.46, 150 * img.w / img.h); thumbH = thumbW * img.h / img.w; }
+  const perLine = Math.max(12, Math.round((w - 24 - (thumbW ? thumbW + 12 : 0)) / 7));
+  const text = (isReply ? '>>0000\n' : '') + (post.t || '');
+  const lines = text ? text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0) : 0;
+  const h = 44 + (img ? 18 : 0) + Math.max(lines * 18, thumbH + 6) + 10;
+  return { w, h: Math.max(80, Math.round(h)) };
 }
 async function npcTick() {
   try {
@@ -685,10 +706,9 @@ async function npcTick() {
     }
     const post = NPC_THREADS[th.s].posts[th.step];
     const isReply = th.step > 0;
-    let { w, h } = npcSize(post, isReply);
-    const gif = post.gif ? await npcGif(post.gif) : null;
-    if (gif) h += Math.round((w - 28) * gif.h / gif.w) + 24;
-    const strokes = post.doodle ? npcDoodle(post.doodle) : null;
+    const img = post.img ? ((GIPHY_API_KEY && post.gif ? await npcGif(post.gif) : null) || await npcImage(post.img)) : null;
+    if (post.img && !post.t && !img) return;            // an image-only post with no image to show: try again next tick
+    const { w, h } = npcSize(post, isReply, img);
     let spot, parent = null;
     if (isReply) {
       const pid = th.ids[post.re != null ? post.re : th.step - 1];
@@ -699,8 +719,9 @@ async function npcTick() {
       spot = await npcFreeSpot(w, h);
       if (!spot) { st.active = st.active.filter(a => a !== th); st.used = st.used.filter(i => i !== th.s); return await npcSave(st); }
     }
-    const row = await npcInsert({ text: post.t || '', strokes, x: spot.x, y: spot.y, w, h,
-      parent: parent ? parent.id : null, parentNo: parent ? parent.no : null, mediaUrl: gif ? gif.url : null, color: th.color || null });
+    const row = await npcInsert({ text: post.t || '', x: spot.x, y: spot.y, w, h,
+      parent: parent ? parent.id : null, parentNo: parent ? parent.no : null, color: th.color || null,
+      mediaUrl: img ? img.url : null, mediaMeta: img ? { name: img.name || 'reaction.gif', w: img.w, h: img.h } : null });
     th.ids.push(row.id); th.nos.push(Number(row.no)); th.step++;
     st.active = st.active.filter(a => a.step < NPC_THREADS[a.s].posts.length);
     await npcSave(st);
@@ -711,6 +732,9 @@ function npcSchedule(first) {
   setTimeout(async () => { await npcTick(); npcSchedule(false); }, wait).unref();
 }
 async function npcInit() {
+  /* bots post images now; remove their earlier doodle posts */
+  const gone = await pool.query(`delete from notes where npc and strokes is not null and jsonb_array_length(strokes) > 0 returning id`);
+  if (gone.rowCount) console.log('removed', gone.rowCount, 'old bot doodles');
   if (!NPC_ENABLED) return;
   npcSchedule(true);
   console.log('npcs: on,', NPC_THREADS.length, 'threads | gifs:', GIPHY_API_KEY ? 'on' : 'off (set GIPHY_API_KEY)');
