@@ -81,8 +81,16 @@ app.get('/healthz', async (req, res) => {
   catch (e) { res.status(500).json({ ok: false }); }
 });
 
-app.get('/api/config', (req, res) => {
+/* every visitor starts on this post (override with START_NOTE_NO) */
+const START_NOTE_NO = Number(process.env.START_NOTE_NO || 1796);
+app.get('/api/config', async (req, res) => {
+  let start = null;
+  try {
+    const r = await pool.query('select id, x, y, w, h from notes where no = $1', [START_NOTE_NO]);
+    if (r.rows[0]) start = r.rows[0];
+  } catch {}
   res.json({
+    start,
     moderationEnabled,
     maxCap: { w: MAX_W, h: MAX_H },
     xUrl: X_URL,
@@ -755,6 +763,9 @@ async function main() {
       console.log('board cleared (token ' + clearTok + ')');
     }
   }
+  /* the start post can't be reported away and others can't cover it */
+  const pin = await pool.query('update notes set pinned = true where no = $1 and not pinned', [START_NOTE_NO]);
+  if (pin.rowCount) console.log('start post No.' + START_NOTE_NO + ' pinned');
   await etchInit();
   setInterval(etchLoop, 20000).unref();
   setTimeout(etchLoop, 8000).unref();

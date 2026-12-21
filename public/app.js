@@ -180,7 +180,11 @@ function zoomAt(sx, sy, nz) {
 }
 $('zoomIn').onclick = () => zoomAt(vw / 2, vh / 2, Math.min(ZMAX, cam.z * 1.25));
 $('zoomOut').onclick = () => zoomAt(vw / 2, vh / 2, Math.max(ZMIN, cam.z / 1.25));
-$('goCenter').onclick = () => flyTo(0, 0, 1);
+function startView(s) {
+  const z = Math.max(0.5, Math.min(1, (vh - 170) / s.h, (vw - 40) / s.w));
+  return { x: s.x + s.w / 2, y: s.y + s.h / 2 + 20 / z, z };
+}
+$('goCenter').onclick = () => { if (CFG.start) { const v = startView(CFG.start); flyTo(v.x, v.y, v.z); } else flyTo(0, 0, 1); };
 $('goLatest').onclick = async () => {
   try { const { note } = await api('/api/latest'); if (note) { addNote(note); flyTo(note.x + note.w / 2, note.y + note.h / 2, 1, note.ts); setTimeout(() => pulse(note.id), 650); } else toast('Nothing on the board yet'); }
   catch { toast('Could not find the latest note'); }
@@ -960,6 +964,7 @@ async function boot() {
   resize();
   try { CFG = Object.assign(CFG, await api('/api/config')); } catch {}
   $('xLink').href = CFG.xUrl;
+  if (CFG.start) { const v = startView(CFG.start); cam.x = v.x; cam.y = v.y; cam.z = v.z; apply(); }
   if (CFG.owner) { document.body.classList.add('owner'); whoName.classList.add('owner'); myName = 'Whiteboard'; showName(); toast('Owner mode is on'); }
   if (CFG.owner) { fileIn.setAttribute('accept', 'image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm'); }
   if (!CFG.owner) initName(); else { try { localStorage.setItem('db_name', 'Whiteboard'); } catch {} }
@@ -980,6 +985,7 @@ async function boot() {
   }
   try { setEtchCount((await api('/api/etch')).etched || 0); } catch {}
   startStream();
+  if (CFG.start) setTimeout(() => pulse(CFG.start.id), 400);
   let seen = false; try { seen = !!localStorage.getItem('wb_intro_seen'); } catch {}
   if (!seen) openHelp();      /* first visit: show how it works */
 }
