@@ -29,6 +29,14 @@ button,input,textarea{font-family:inherit}
 #logoImg{width:34px;height:34px;border-radius:9px;display:block;object-fit:cover;border:1px solid var(--line)}
 #nav h1{margin:0;font-size:19px;font-weight:800;letter-spacing:-.02em;line-height:1}
 .navright{display:flex;align-items:center;gap:8px;min-width:0}
+#caPill{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px 0 6px;margin-left:6px;border-radius:999px;cursor:pointer;
+  background:var(--panel);border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:600;white-space:nowrap;
+  font-variant-numeric:tabular-nums;transition:border-color .15s}
+#caPill b{height:24px;padding:0 8px;border-radius:999px;background:var(--accent);color:#06130d;font-size:11px;font-weight:800;
+  letter-spacing:.04em;display:inline-flex;align-items:center}
+#caPill svg{width:14px;height:14px;color:var(--muted)}
+#caPill:hover{border-color:var(--line-2)}#caPill:hover svg{color:var(--text)}
+#caPill.copied svg{color:var(--accent)}
 #etchPill{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:999px;cursor:pointer;
   background:var(--panel);border:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:500;white-space:nowrap}
 #etchPill:hover{border-color:var(--line-2);color:var(--text)}
@@ -283,6 +291,7 @@ body.flipped #vp,body.flipped #bg{transform:rotate(180deg)}
   #nav{padding:0 12px;height:58px;gap:8px}
   #nav h1{font-size:17px}
   #etchPill{display:none}
+  #caPill{position:fixed;top:66px;left:50%;transform:translateX(-50%);margin:0;z-index:30}
   #searchWrap{min-width:0;flex:1 1 auto}
   #searchIn{width:100%;min-width:74px}
   #searchIn:focus{width:100%}
@@ -372,11 +381,11 @@ body.flipped #vp,body.flipped #bg{transform:rotate(180deg)}
  * Cards and panels are slightly translucent with a blur behind them. Browsers without
  * backdrop-filter or color-mix keep the solid styles above. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  #dock,#etchPill,#searchIn,#whoName:not(.owner),.navbtn,#placeBar,#newChip,#datePill,#searchDrop,#cpick{
+  #dock,#etchPill,#caPill,#searchIn,#whoName:not(.owner),.navbtn,#placeBar,#newChip,#datePill,#searchDrop,#cpick{
     background:rgba(24,24,28,.58);border-color:rgba(255,255,255,.13);
     -webkit-backdrop-filter:blur(18px) saturate(1.35);backdrop-filter:blur(18px) saturate(1.35);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 10px 30px rgba(0,0,0,.4)}
-  #etchPill,#searchIn,#whoName:not(.owner),.navbtn{box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+  #etchPill,#caPill,#searchIn,#whoName:not(.owner),.navbtn{box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
   .modal{background:rgba(22,22,26,.72);border-color:rgba(255,255,255,.13);
     -webkit-backdrop-filter:blur(26px) saturate(1.35);backdrop-filter:blur(26px) saturate(1.35);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.09), 0 30px 80px rgba(0,0,0,.7)}

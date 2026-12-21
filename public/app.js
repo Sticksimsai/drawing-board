@@ -959,6 +959,15 @@ function farCheck() {
   }
 }
 
+/* ---------- contract address ---------- */
+$('caPill').onclick = async () => {
+  const ca = $('caPill').dataset.ca;
+  try { await navigator.clipboard.writeText(ca); }
+  catch { const t = document.createElement('textarea'); t.value = ca; document.body.append(t); t.select(); try { document.execCommand('copy'); } catch {} t.remove(); }
+  $('caPill').classList.add('copied'); setTimeout(() => $('caPill').classList.remove('copied'), 1600);
+  toast('Contract address copied');
+};
+
 /* ---------- boot ---------- */
 async function boot() {
   resize();
